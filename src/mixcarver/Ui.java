@@ -6,7 +6,10 @@ import javax.swing.table.*;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.geom.*;
-import java.awt.image.BufferedImage;
+import java.awt.image.*;
+import java.util.*;
+import java.util.List;
+import java.util.function.IntFunction;
 import java.util.prefs.Preferences;
 
 /** Colours, fonts and small building blocks for the window. */
@@ -163,6 +166,21 @@ abstract class Ui {
             Color[] c = {CORAL, YELLOW, MINT, SKY};
             for (int i = 0, w = getWidth(); i < 4; i++) { g.setColor(c[i]); g.fillRect(w * i / 4, 0, w * (i + 1) / 4 - w * i / 4, getHeight()); }
         }
+    }
+
+    /** A picture that is drawn again for the real size on the screen, so it stays sharp when Windows enlarges everything. */
+    static final class Sharp extends AbstractMultiResolutionImage {
+        private final int size;
+        private final IntFunction<BufferedImage> make; // gets the longest side in pixels
+        private final Map<Integer, BufferedImage> made = new HashMap<>();
+        private final BufferedImage base;
+        Sharp(int size, IntFunction<BufferedImage> make) { this.size = size; this.make = make; base = make.apply(size); made.put(size, base); }
+        @Override protected Image getBaseImage() { return base; }
+        @Override public synchronized Image getResolutionVariant(double w, double h) {
+            int want = (int) Math.round(base.getWidth() >= base.getHeight() ? w : h);
+            return made.computeIfAbsent(Math.max(1, Math.min(want, size * 5)), make::apply);
+        }
+        @Override public synchronized List<Image> getResolutionVariants() { return List.copyOf(made.values()); }
     }
 
     /** App icon: one sound wave fanning out into four stems. */

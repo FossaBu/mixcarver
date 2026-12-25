@@ -52,7 +52,7 @@ final class Pictures {
         Icon i = icons.get(b);
         if (i == null) {
             icons.put(b, NOTHING);
-            pool.submit(() -> { BufferedImage x = scaled(b, SMALL, true); if (x != null) icons.put(b, new ImageIcon(x)); later(); });
+            pool.submit(() -> { BufferedImage x = scaled(b, SMALL * 3, true); if (x != null) icons.put(b, new ImageIcon(new Ui.Sharp(SMALL, n -> fit(x, n)))); later(); });
             return NOTHING;
         }
         return i;
@@ -84,20 +84,25 @@ final class Pictures {
             BufferedImage b = ImageIO.read(new ByteArrayInputStream(raw));
             if (b == null) return null;
             if (square) { int s = Math.min(b.getWidth(), b.getHeight()); b = b.getSubimage((b.getWidth() - s) / 2, (b.getHeight() - s) / 2, s, s); }
-            double k = Math.min(1.0 * size / b.getWidth(), 1.0 * size / b.getHeight());
-            int w = Math.max(1, (int) Math.round(b.getWidth() * k)), h = Math.max(1, (int) Math.round(b.getHeight() * k));
-            while (true) {
-                int nw = Math.max(w, b.getWidth() / 2), nh = Math.max(h, b.getHeight() / 2);
-                if (k >= 1) { nw = w; nh = h; }
-                BufferedImage d = new BufferedImage(nw, nh, BufferedImage.TYPE_INT_RGB);
-                Graphics2D g = d.createGraphics();
-                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                g.drawImage(b, 0, 0, nw, nh, null);
-                g.dispose();
-                b = d;
-                if (nw == w && nh == h) return b;
-            }
+            return fit(b, size);
         } catch (IOException | RuntimeException e) { return null; }
+    }
+
+    /** Makes the longest side this many pixels. */
+    static BufferedImage fit(BufferedImage b, int size) {
+        double k = Math.min(1.0 * size / b.getWidth(), 1.0 * size / b.getHeight());
+        int w = Math.max(1, (int) Math.round(b.getWidth() * k)), h = Math.max(1, (int) Math.round(b.getHeight() * k));
+        while (true) {
+            int nw = Math.max(w, b.getWidth() / 2), nh = Math.max(h, b.getHeight() / 2);
+            if (k >= 1) { nw = w; nh = h; }
+            BufferedImage d = new BufferedImage(nw, nh, BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = d.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(b, 0, 0, nw, nh, null);
+            g.dispose();
+            b = d;
+            if (nw == w && nh == h) return b;
+        }
     }
 
     /** Stands in for a missing picture: a soft square with a note. */
@@ -196,8 +201,8 @@ final class Pictures {
             image.setText(b != null ? "" : song.cover().missing(song.item, song.mark, m) ? "Searching…" : "No picture");
             if (b == shown && b != null) return;
             shown = b;
-            BufferedImage x = b == null ? null : scaled(b, 500, false);
-            image.setIcon(x == null ? null : new ImageIcon(x));
+            BufferedImage x = b == null ? null : scaled(b, 1500, false);
+            image.setIcon(x == null ? null : new ImageIcon(new Ui.Sharp(500, n -> fit(x, n))));
         }
     }
 }

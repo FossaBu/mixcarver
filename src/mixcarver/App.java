@@ -143,7 +143,7 @@ public final class App extends Ui implements StemsBar.Host {
         JPanel h = new JPanel(new BorderLayout(16, 0));
         h.setBackground(Color.WHITE);
         h.setBorder(new EmptyBorder(12, 20, 12, 20));
-        h.add(new JLabel(new ImageIcon(icon(56))), BorderLayout.WEST);
+        h.add(new JLabel(new ImageIcon(new Sharp(56, Ui::icon))), BorderLayout.WEST);
         JLabel t = new JLabel("Mixcarver");
         t.setFont(font(Font.BOLD, 24)); t.setForeground(NAVY);
         JLabel s = muted("Cut long mixes into tagged tracks, and split songs into stems");

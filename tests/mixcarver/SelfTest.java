@@ -109,6 +109,11 @@ public final class SelfTest {
         var six = new Stems.Recipe(Stems.Kind.SIX, List.of("Drums", "Bass"), Stems.Quality.HIGH, Stems.Format.WAV);
         var four = Stems.Recipe.all(Stems.Kind.FOUR, Stems.Quality.NORMAL, Stems.Format.FLAC);
         var vox = Stems.Recipe.all(Stems.Kind.VOCALS, Stems.Quality.NORMAL, Stems.Format.FLAC);
+        var sharp = new Ui.Sharp(56, Ui::icon);
+        eq("sharp when enlarged", sharp.getWidth(null) + " " + sharp.getResolutionVariant(70, 70).getWidth(null) + " " + sharp.getResolutionVariant(112, 112).getWidth(null), "56 70 112");
+        var wide = new java.awt.image.BufferedImage(1600, 900, 1);
+        var cover = new Ui.Sharp(500, n -> Pictures.fit(wide, n)).getResolutionVariant(750, 422);
+        eq("wide picture", cover.getWidth(null) + "x" + cover.getHeight(null), "750x422");
         eq("stem text", six.brief() + "|" + four.brief(), "Drums, Bass · High · WAV 24-bit|4 stems · FLAC");
         var js = new ArrayList<Stems.Job>();
         for (int i = 0; i < 12; i++) js.add(new Stems.Job(java.nio.file.Path.of(i + ".mp3"), i == 1 ? six : i == 2 ? vox : four));
