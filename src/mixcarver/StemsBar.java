@@ -1,0 +1,292 @@
+package mixcarver;
+
+import mixcarver.Stems.*;
+
+import javax.swing.*;
+import javax.swing.border.*;
+import java.awt.*;
+import java.util.*;
+import java.util.List;
+import java.util.function.*;
+import java.util.prefs.Preferences;
+
+/** The one place for stem options. It shows, and changes, the songs that are selected in the table above it. */
+final class StemsBar extends JPanel {
+    /** What this needs from the window it lives in. */
+    interface Host {
+        JFrame frame();
+        void log(String s);
+        void status(String text, double f);
+        BooleanSupplier cancel();
+        boolean busy();
+        void stemsChanged();
+        void installStems();
+    }
+
+    private final Host host;
+    private final Preferences prefs;
+    private final JCheckBox on = Ui.check("Split into stems", false);
+    private final JLabel about = Ui.muted(" ");
+    private final JButton engine = Ui.small("…", e -> hardware());
+    private final JComboBox<Kind> kind;
+    private final JComboBox<Quality> quality;
+    private final JComboBox<Stems.Format> format;
+    private final JPanel parts = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+    private List<Pick> picks = List.of();
+    private boolean filling;
+    private volatile Card card;
+
+    StemsBar(Host host, Preferences prefs) {
+        super(new GridBagLayout());
+        this.host = host; this.prefs = prefs;
+        kind = combo(Kind.values(), prefs.get("stems", "FOUR"));
+        quality = combo(Quality.values(), prefs.get("stemQuality", ""));
+        format = combo(Stems.Format.values(), prefs.get("stemFormat", ""));
+        if (System.getProperty("stems.device") == null) Stems.processorOnly = prefs.getBoolean("processorOnly", false);
+        quality.setToolTipText("Splits each song several times and averages the results: High 3 times, Maximum 10. Slower, and a subtle improvement");
+        engine.setToolTipText("What splits the songs. Click to check your hardware again or change it");
+        on.setFont(Ui.font(Font.BOLD, 13));
+        on.addActionListener(e -> { if (filling) return; set(picks, on.isSelected()); host.stemsChanged(); });
+        kind.addActionListener(e -> { if (filling) return; fill(((Kind) kind.getSelectedItem()).parts); changed(); });
+        quality.addActionListener(e -> changed()); format.addActionListener(e -> changed());
+        parts.setOpaque(false);
+        fill(((Kind) kind.getSelectedItem()).parts);
+
+        setBackground(new Color(0xF7, 0xF8, 0xFA));
+        setBorder(new CompoundBorder(new LineBorder(Ui.LINE), new EmptyBorder(8, 10, 8, 10)));
+        GridBagConstraints c = new GridBagConstraints();
+        c.gridx = 0; c.weightx = 1; c.fill = GridBagConstraints.HORIZONTAL; c.insets = new Insets(2, 0, 2, 0);
+        about.setMinimumSize(new Dimension(10, 16));
+        JPanel top = new JPanel(new BorderLayout(8, 0));
+        top.setOpaque(false);
+        top.add(Ui.row(on, info()), BorderLayout.WEST); top.add(about, BorderLayout.CENTER); top.add(engine, BorderLayout.EAST);
+        add(top, c);
+        add(Ui.row(kind, quality, Ui.muted("as"), format, Box.createHorizontalGlue()), c);
+        JPanel keep = new JPanel(new BorderLayout());
+        keep.setOpaque(false);
+        keep.add(Ui.muted("Keep"), BorderLayout.WEST); keep.add(parts, BorderLayout.CENTER);
+        add(keep, c);
+        show(List.of(), 0);
+        new Thread(this::look, "hardware").start();
+    }
+
+    private static final String ABOUT_STEMS = "<html><body style='width:330px;padding:6px'><b>What are stems?</b><br>The separate parts of a song, such as vocals, drums and bass, each saved as its own file. "
+            + "They're handy for karaoke, remixing, or practising along without one instrument.<br><br>"
+            + "<b>How does it work?</b><br>A finished song is one recording, so the parts can't simply be taken out. Demucs, a free AI model trained on a lot of music, listens to the song and works out which sounds belong to which part.<br><br>"
+            + "It runs on your computer and uploads nothing. Results are usually very good, but you may hear faint traces of other instruments.</body></html>";
+
+    private static JComponent info() {
+        JLabel i = new JLabel(new Ui.InfoIcon());
+        i.setToolTipText(ABOUT_STEMS);
+        i.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        i.addMouseListener(new java.awt.event.MouseAdapter() { // no waiting on this one
+            int before;
+            @Override public void mouseEntered(java.awt.event.MouseEvent e) { before = ToolTipManager.sharedInstance().getInitialDelay(); ToolTipManager.sharedInstance().setInitialDelay(80); }
+            @Override public void mouseExited(java.awt.event.MouseEvent e) { ToolTipManager.sharedInstance().setInitialDelay(before); }
+        });
+        return i;
+    }
+
+    private static <E extends Enum<E>> JComboBox<E> combo(E[] v, String saved) {
+        JComboBox<E> b = new JComboBox<>(v);
+        for (E e : v) if (e.name().equals(saved)) b.setSelectedItem(e);
+        b.setFont(Ui.font(Font.PLAIN, 12));
+        b.setMaximumSize(new Dimension(230, 28));
+        return b;
+    }
+
+    // ------------------------------------------------------------------ options
+
+    /** The options as they are shown now. Songs that get switched on start with these. */
+    Recipe recipe() {
+        Kind k = (Kind) kind.getSelectedItem();
+        List<String> keep = Arrays.stream(parts.getComponents()).map(x -> (JCheckBox) x).filter(AbstractButton::isSelected).map(AbstractButton::getText).toList();
+        return new Recipe(k, keep.isEmpty() ? k.parts : keep, (Quality) quality.getSelectedItem(), (Stems.Format) format.getSelectedItem());
+    }
+
+    void set(List<Pick> ps, boolean v) {
+        Recipe r = recipe();
+        for (Pick p : ps) { if (v && !p.on) p.recipe = r; p.on = v; }
+    }
+
+    private void fill(List<String> keep) {
+        parts.removeAll();
+        for (String s : ((Kind) kind.getSelectedItem()).parts) {
+            JCheckBox b = Ui.check(s, keep.contains(s));
+            b.setFont(Ui.font(Font.PLAIN, 12));
+            b.addActionListener(e -> { if (recipe().parts().size() == ((Kind) kind.getSelectedItem()).parts.size()) fill(((Kind) kind.getSelectedItem()).parts); changed(); }); // unticking the last one means all
+            parts.add(b);
+        }
+        parts.revalidate(); parts.repaint();
+        usable();
+    }
+
+    private void changed() {
+        if (filling) return;
+        Recipe r = recipe();
+        for (Pick p : picks) if (p.on) p.recipe = r;
+        save();
+        host.stemsChanged();
+    }
+
+    void save() {
+        prefs.put("stems", ((Kind) kind.getSelectedItem()).name());
+        prefs.put("stemQuality", ((Quality) quality.getSelectedItem()).name());
+        prefs.put("stemFormat", ((Stems.Format) format.getSelectedItem()).name());
+    }
+
+    /** Called when the selection or the ticks change. total is how many rows the table has. */
+    void show(List<Pick> ps, int total) {
+        picks = ps;
+        List<Pick> yes = ps.stream().filter(p -> p.on).toList();
+        long kinds = yes.stream().map(p -> p.recipe).distinct().count();
+        filling = true;
+        try {
+            on.setEnabled(!ps.isEmpty());
+            on.setSelected(!ps.isEmpty() && yes.size() == ps.size());
+            if (!yes.isEmpty()) {
+                Recipe r = yes.get(0).recipe;
+                kind.setSelectedItem(r.kind()); quality.setSelectedItem(r.quality()); format.setSelectedItem(r.format());
+                fill(r.parts());
+            } else usable();
+            about.setText(total == 0 ? " " : ps.isEmpty() ? "Select the songs you want to split" : (total == 1 ? "" : ps.size() + " selected") + (!yes.isEmpty() && yes.size() < ps.size() ? ", " + yes.size() + " of them on" : "")
+                    + (kinds > 1 ? ". They have different options; a change here applies to all of them" : ""));
+            about.setToolTipText(about.getText().isBlank() ? null : about.getText());
+        } finally { filling = false; }
+    }
+
+    private void usable() {
+        boolean any = picks.stream().anyMatch(p -> p.on);
+        for (JComponent c : List.of(kind, quality, format)) c.setEnabled(any);
+        for (Component c : parts.getComponents()) c.setEnabled(any);
+    }
+
+    // ------------------------------------------------------------------ hardware
+
+    private String runsOn() {
+        if (!Stems.installed()) return "Not installed";
+        return Stems.gpu(card) ? card.name() : "Processor";
+    }
+
+    /** Looks for a card; slow the first time, so not on the window's own thread. */
+    private void look() {
+        card = Stems.card();
+        SwingUtilities.invokeLater(this::refresh);
+    }
+
+    void refresh() { engine.setText(Stems.installed() ? "Runs on: " + runsOn().replace("NVIDIA GeForce ", "NVIDIA ") : "Set up stems…"); }
+
+    /** True if another version of the add-on would suit this computer better. */
+    private boolean outdated(String trouble) {
+        String now = Stems.version(), fit = Stems.build(card);
+        return !now.isEmpty() && !fit.equals("cpu") && (now.equals("cpu") || trouble != null && !now.equals(fit));
+    }
+
+    private void hardware() {
+        if (!Stems.installed()) { if (!host.busy() && offer("Install", "Not now") == 0) host.installStems(); return; }
+        JDialog d = new JDialog(host.frame(), "What splits the songs", true);
+        JLabel text = new JLabel();
+        text.setFont(Ui.font(Font.PLAIN, 13));
+        JRadioButton auto = new JRadioButton("Automatic: the graphics card if it can, or else the processor"), cpu = new JRadioButton("Always the processor");
+        ButtonGroup g = new ButtonGroup();
+        g.add(auto); g.add(cpu);
+        (Stems.processorOnly ? cpu : auto).setSelected(true);
+        String[] checked = {null, ""}; // problem, message of the last check
+        JButton rescan = Ui.small("Check hardware again", e -> { }), install = Ui.small("Install the version for this card…", e -> { }), close = Ui.small("Close", e -> d.dispose());
+        Runnable show = () -> {
+            Card c = card;
+            String v = Stems.version();
+            text.setText("<html><body style='width:400px'><b>Now using: " + esc(runsOn()) + "</b><br><br>Graphics card: "
+                    + (c == null ? "no NVIDIA card found" : esc(c.name()) + ", " + Math.round(c.memory() / 1024.0) + " GB, driver " + String.format(Locale.ROOT, "%.2f", c.driver()))
+                    + "<br>Installed version: " + (v.equals("cpu") ? "processor only" : "for NVIDIA cards (" + v + ")")
+                    + (checked[1].isEmpty() ? "" : "<br><br>" + esc(checked[1]))
+                    + (outdated(checked[0]) ? "<br><br>Another version suits this card better. It is a 2 to 3 GB download." : "") + "</body></html>");
+            install.setVisible(outdated(checked[0]));
+            install.setEnabled(!host.busy());
+            d.pack();
+        };
+        for (JRadioButton b : List.of(auto, cpu)) {
+            b.setFont(Ui.font(Font.PLAIN, 13)); b.setOpaque(false);
+            b.addActionListener(e -> { Stems.processorOnly = cpu.isSelected(); prefs.putBoolean("processorOnly", cpu.isSelected()); refresh(); show.run(); });
+        }
+        rescan.addActionListener(e -> {
+            rescan.setEnabled(false); rescan.setText("Checking…");
+            new Thread(() -> {
+                card = Stems.card();
+                String bad = null, m;
+                if (card == null) m = "No NVIDIA card was found, so the processor is used.";
+                else if (Stems.version().equals("cpu")) m = "A card was found, but the installed version only uses the processor.";
+                else {
+                    try { bad = Stems.test(() -> false); } catch (InterruptedException x) { return; }
+                    m = bad == null ? "Checked: the card works." : "The card can't be used: " + bad;
+                }
+                String problem = bad;
+                SwingUtilities.invokeLater(() -> { checked[0] = problem; checked[1] = m; rescan.setEnabled(true); rescan.setText("Check hardware again"); refresh(); show.run(); });
+            }, "hardware").start();
+        });
+        install.addActionListener(e -> { d.dispose(); host.installStems(); });
+        JPanel p = new JPanel();
+        p.setBackground(Color.WHITE);
+        p.setBorder(new EmptyBorder(16, 18, 14, 18));
+        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        for (JComponent c : List.of(text, auto, cpu, Ui.row(rescan, install, Box.createHorizontalGlue(), close))) { c.setAlignmentX(0); p.add(c); p.add(Box.createVerticalStrut(8)); }
+        d.setContentPane(p);
+        d.getRootPane().registerKeyboardAction(e -> d.dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        show.run();
+        d.setResizable(false);
+        d.setLocationRelativeTo(host.frame());
+        d.setVisible(true);
+    }
+
+    private static String esc(String s) { return s.replace("&", "&amp;").replace("<", "&lt;"); }
+
+    /** What splitting needs, before anything is downloaded. Returns the number of the button pressed, or -1. */
+    int offer(String... buttons) {
+        Card c = card = Stems.card();
+        boolean slow = Stems.build(c).equals("cpu");
+        String m = "<html><body style='width:380px;font-family:Segoe UI'><b style='font-size:13pt'>Before you download</b><br><br>"
+                + "Splitting songs into stems uses Demucs, a separate free add-on.<br><br>"
+                + "<b>Download: " + (slow ? "about 300 MB" : "2 to 3 GB") + "<br>Disk space: " + (slow ? "about 1 GB" : "about 5 GB") + "<br>Memory: 8 GB or more recommended</b><br><br>"
+                + "<b>Graphics card:</b> optional. An NVIDIA card with 2 GB or more (GTX 900 series or newer) makes it much faster. AMD and Intel cards are not used.<br><br>"
+                + "<b>This computer:</b> " + esc(Stems.hardware(c)) + "<br><br>"
+                + "Saved in " + Tools.HOME.resolve("stems") + "</body></html>";
+        return JOptionPane.showOptionDialog(host.frame(), m, "Stems", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, buttons, buttons[0]);
+    }
+
+    /** Before a run that includes stems. 0 = go ahead (installing first if needed), 1 = leave the stems out, anything else = stop. */
+    int ready() { return Stems.installed() ? 0 : offer("Install and continue", "Continue without stems", "Cancel"); }
+
+    // ------------------------------------------------------------------ running
+
+    /** Runs on a working thread. Returns how many songs were split, or -1 if it went wrong. */
+    int run(List<Job> jobs, boolean skip) throws InterruptedException {
+        if (jobs.isEmpty()) return 0;
+        try {
+            if (!Stems.installed()) { host.log("Installing the stems add-on"); Stems.install(host::status, host.cancel()); }
+            host.log("Splitting " + jobs.size() + (jobs.size() == 1 ? " song" : " songs") + " into stems on: " + (Stems.gpu(card) ? card.name() : "the processor"));
+            return Stems.split(jobs, skip, this::ask, host::log, host::status, host.cancel());
+        } catch (java.io.IOException ex) {
+            host.log("  STEMS FAILED: " + ex.getMessage());
+            return -1;
+        }
+    }
+
+    /** Called on the working thread; shows the question and waits for the answer. */
+    private Stems.Choice ask(List<Job> jobs) {
+        StringBuilder b = new StringBuilder(jobs.size() == 1 ? "This song already has stems made with different settings:\n\n"
+                : jobs.size() + " songs already have stems made with different settings:\n\n");
+        for (Job j : jobs.subList(0, Math.min(6, jobs.size()))) {
+            String n = j.song().getFileName().toString();
+            b.append("   ").append(n.length() > 60 ? n.substring(0, 59) + "…" : n).append("   (").append(Stems.describe(Stems.clash(j))).append(" → ").append(Stems.describe(j.recipe().made())).append(")\n");
+        }
+        if (jobs.size() > 6) b.append("   and ").append(jobs.size() - 6).append(" more\n");
+        b.append("\nReplace: the new files overwrite the old ones.\nKeep both: old and new each go in a folder named after their quality.");
+        Object[] options = {"Keep both", "Replace", jobs.size() == 1 ? "Skip this song" : "Skip these songs"};
+        int[] r = {JOptionPane.CLOSED_OPTION};
+        try {
+            SwingUtilities.invokeAndWait(() -> r[0] = JOptionPane.showOptionDialog(host.frame(), b.toString(), "Stems already exist",
+                    JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]));
+        } catch (Exception e) { host.log("Couldn't ask about the existing stems, so they were kept."); }
+        return r[0] == 0 ? Stems.Choice.SEPARATE : r[0] == 1 ? Stems.Choice.REPLACE : Stems.Choice.SKIP;
+    }
+}

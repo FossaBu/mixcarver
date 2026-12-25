@@ -1,0 +1,441 @@
+package mixcarver;
+
+import java.io.IOException;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.function.*;
+
+/** Optional add-on: splits songs into stems with Demucs, in its own private Python so nothing else on the PC is touched. */
+final class Stems {
+    private Stems() { }
+
+    /**
+     * Where the add-on lives: our own folder, or a sister app's copy (%USERPROFILE%\.<app>\stems), so the big download happens only once.
+     */
+    static volatile Path DIR = find();
+
+    private static Path find() {
+        Path own = Tools.HOME.resolve("stems");
+        if (complete(own)) return own;
+        try (var st = Files.newDirectoryStream(Paths.get(System.getProperty("user.home")), ".*")) {
+            for (Path p : st) if (complete(p.resolve("stems"))) return p.resolve("stems");
+        } catch (IOException | DirectoryIteratorException ignored) { }
+        return own;
+    }
+
+    private static boolean complete(Path dir) {
+        try { return Files.readString(dir.resolve("ready.txt")).matches("(?s)torch .*, demucs .*") && python(dir) != null; } catch (IOException e) { return false; }
+    }
+
+    private static Path site() { return DIR.resolve("env").resolve("Lib").resolve("site-packages"); }
+    private static Path ready() { return DIR.resolve("ready.txt"); }
+    private static final String TORCH = "2.9.1", DEMUCS = "4.1.0";
+
+    static boolean installed() {
+        if (!complete(DIR)) DIR = find();
+        return complete(DIR);
+    }
+
+    /**
+     * The real python.exe. uv's own launchers go through a folder junction, which Windows refuses to follow in any
+     * program started by an installer (redirection guard), so they are never used.
+     */
+    static Path python() { return python(DIR); }
+
+    private static Path python(Path dir) {
+        try (var st = Files.newDirectoryStream(dir.resolve("python"), "cpython-3.12.*")) {
+            for (Path p : st) if (Files.isRegularFile(p.resolve("python.exe"))) return p.resolve("python.exe");
+        } catch (IOException ignored) { }
+        return null;
+    }
+
+    /** What nvidia-smi says about the first card: name, memory in MB, driver and hardware generation. Null without an NVIDIA card. */
+    record Card(String name, int memory, double driver, double generation) { }
+
+    static Card card() {
+        List<String> out = Collections.synchronizedList(new ArrayList<>());
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        try {
+            Tools.run(List.of("nvidia-smi", "--query-gpu=name,memory.total,driver_version,compute_cap", "--format=csv,noheader,nounits"), out::add, () -> System.nanoTime() > end);
+            return out.isEmpty() ? null : card(out.get(0));
+        } catch (IOException | InterruptedException e) { return null; }
+    }
+
+    static Card card(String line) {
+        String[] p = line.split("\\s*,\\s*");
+        try { return new Card(p[0], (int) Double.parseDouble(p[1]), Double.parseDouble(p[2].replaceFirst("^(\\d+\\.\\d+).*", "$1")), Double.parseDouble(p[3])); }
+        catch (RuntimeException e) { return null; }
+    }
+
+    /**
+     * The PyTorch build that works with this card. CUDA 13.0 needs a GTX 16, RTX 20 or newer card (generation 7.5) and driver 580;
+     * the CUDA 12.6 build still covers cards back to the GTX 900 series, but not the RTX 50 series (12.0), which has 12.8.
+     */
+    static String build(Card c) {
+        if (c == null || c.memory < MIN_MB) return "cpu";
+        if (c.generation >= 7.5 && c.driver >= 580) return "cu130";
+        if (c.generation >= 12) return c.driver >= 570 ? "cu128" : "cpu";
+        return c.generation >= 5 && c.driver >= 528 ? "cu126" : "cpu";
+    }
+
+    static final int MIN_MB = 1900; // a "2 GB" card reports a little less
+
+    /** One line for the user about how stems will run on this computer. */
+    static String hardware(Card c) {
+        if (c == null) return "No NVIDIA card was found, so stems will run on the processor. This works, but is slower.";
+        if (!build(c).equals("cpu")) return "Your " + c.name + " will be used.";
+        return "Your " + c.name + (c.memory < MIN_MB ? " has less than 2 GB of memory" : c.generation < 5 ? " is too old" : " needs a newer NVIDIA driver")
+                + ", so stems will run on the processor, which is slower.";
+    }
+
+    /** Set by the user: use the processor even if there is a card. */
+    static volatile boolean processorOnly = "cpu".equals(System.getProperty("stems.device"));
+
+    /** The PyTorch version of the installed add-on ("cu130", "cpu"), or "" without one. */
+    static String version() {
+        try { return installed() ? Files.readString(ready()).replaceFirst("(?s)^torch [^+]*\\+(\\w+),.*", "$1") : ""; } catch (IOException e) { return ""; }
+    }
+
+    /** True if songs will be split on the graphics card. */
+    static boolean gpu(Card c) { return c != null && !processorOnly && version().startsWith("cu"); }
+
+    /** Runs a small sum on the card with the installed version. Null if that works, or else the reason. */
+    static String test(BooleanSupplier cancel) throws InterruptedException {
+        try {
+            Tools.run(List.of(python().toString(), "-c", "import torch\nassert torch.cuda.is_available(), 'the installed version finds no usable NVIDIA card'\nassert (torch.ones(64, 64, device='cuda') @ torch.ones(64, 64, device='cuda'))[0, 0].item() == 64"),
+                    env(), l -> { }, l -> { }, cancel);
+            return null;
+        } catch (IOException e) { return e.getMessage().replaceFirst("^\\w+Error: ", ""); }
+    }
+
+    static Map<String, String> env() {
+        Map<String, String> m = new HashMap<>(Map.of("UV_PYTHON_INSTALL_DIR", DIR.resolve("python").toString(), "UV_CACHE_DIR", DIR.resolve("cache").toString(),
+                "UV_PYTHON_PREFERENCE", "only-managed", "UV_NO_CONFIG", "1", "UV_NO_PROGRESS", "1", "UV_PYTHON_INSTALL_BIN", "0",
+                "HF_HOME", DIR.resolve("models").toString(), "TORCH_HOME", DIR.resolve("models").toString(), "HF_HUB_DISABLE_TELEMETRY", "1", "HF_HUB_DISABLE_SYMLINKS_WARNING", "1"));
+        m.put("PYTHONPATH", site().toString());
+        m.put("PYTHONNOUSERSITE", "1");
+        return m;
+    }
+
+    static void install(BiConsumer<String, Double> status, BooleanSupplier cancel) throws IOException, InterruptedException {
+        Path before = DIR;
+        DIR = Tools.HOME.resolve("stems");
+        try { fetch(status, cancel); }
+        catch (IOException | InterruptedException e) { if (complete(before)) DIR = before; throw e; } // another app's copy may still be fine
+    }
+
+    private static void fetch(BiConsumer<String, Double> status, BooleanSupplier cancel) throws IOException, InterruptedException {
+        Files.createDirectories(DIR);
+        if (Tools.find("uv") == null) Tools.install("uv", status);
+        String uv = Tools.need("uv").toString();
+        String kind = System.getProperty("stems.build", build(card()));
+        status.accept("Stems 1/3 · Setting up Python…", -1.0);
+        IOException failed = null;
+        // Under redirection guard uv stops at its own junction, but only after Python is fully unpacked.
+        try { uv(cancel, uv, "python", "install", "3.12"); } catch (IOException e) { failed = e; }
+        if (python() == null) throw failed != null ? failed : new IOException("Python was not installed.");
+        String python = python().toString();
+        Tools.run(List.of(python, "-c", "import ssl, ctypes, sqlite3"), l -> { }, cancel);
+        // Replacing an installed version: the old one comes back if this fails.
+        Path env = DIR.resolve("env"), old = DIR.resolve("env.old"), note = DIR.resolve("ready.old");
+        if (Files.isDirectory(env) && Files.isRegularFile(ready())) { Exporter.deleteTree(old); Files.move(env, old); Files.move(ready(), note, StandardCopyOption.REPLACE_EXISTING); }
+        else Exporter.deleteTree(env);
+        try {
+            status.accept("Stems 2/3 · Getting PyTorch" + (kind.equals("cpu") ? " (processor version)…" : " for your NVIDIA card (2 to 3 GB)…"), -1.0);
+            uv(cancel, uv, "pip", "install", "--python", python, "--target", site().toString(), "--index-url", "https://download.pytorch.org/whl/" + kind, "torch==" + TORCH + "+" + kind);
+            status.accept("Stems 3/3 · Getting Demucs…", -1.0);
+            uv(cancel, uv, "pip", "install", "--python", python, "--target", site().toString(), "demucs==" + DEMUCS, "numpy"); // demucs needs numpy but does not say so
+            uv(cancel, uv, "cache", "clean");
+            Tools.run(List.of(python, "-c", "import torch, demucs.separate; print(torch.cuda.is_available())"), env(), l -> { }, l -> { }, cancel);
+            Files.writeString(ready(), "torch " + TORCH + "+" + kind + ", demucs " + DEMUCS + "\n");
+        } catch (IOException | InterruptedException e) {
+            if (Files.isDirectory(old)) { Exporter.deleteTree(env); Files.move(old, env); Files.move(note, ready(), StandardCopyOption.REPLACE_EXISTING); }
+            throw e;
+        }
+        Exporter.deleteTree(old);
+        Files.deleteIfExists(note);
+    }
+
+    private static void uv(BooleanSupplier cancel, String... cmd) throws IOException, InterruptedException {
+        Tools.run(List.of(cmd), env(), l -> { }, l -> { }, cancel);
+    }
+
+    // ------------------------------------------------------------------ what the user can choose
+
+    enum Kind {
+        VOCALS("Vocals + instrumental", "Vocals + instr.", "htdemucs", 1, "Vocals", "Instrumental"),
+        FOUR("4 stems", "4 stems", "htdemucs", 1, "Vocals", "Drums", "Bass", "Other"),
+        BEST("4 stems, best (slower)", "4 stems, best", "htdemucs_ft", 4, "Vocals", "Drums", "Bass", "Other"),
+        SIX("6 stems (adds guitar, piano)", "6 stems", "htdemucs_6s", 1, "Vocals", "Drums", "Bass", "Other", "Guitar", "Piano");
+        final String label, brief, model;
+        final int passes;
+        final List<String> parts;
+        Kind(String l, String b, String m, int p, String... s) { label = l; brief = b; model = m; passes = p; parts = List.of(s); }
+        @Override public String toString() { return label; }
+    }
+
+    enum Format {
+        FLAC("FLAC", "flac", "-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample", "24"), WAV("WAV 24-bit", "wav", "-c:a", "pcm_s24le"),
+        MP3("MP3 320", "mp3", "-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3");
+        final String label, ext;
+        final List<String> args;
+        Format(String l, String e, String... a) { label = l; ext = e; args = List.of(a); }
+        @Override public String toString() { return label; }
+    }
+
+    /** Demucs splits the song "shifts" times at slightly different offsets and averages the results. */
+    enum Quality {
+        NORMAL("Normal quality", 1, "0.25"), HIGH("High quality", 3, "0.35"), MAX("Maximum quality", 10, "0.5");
+        final String label, overlap;
+        final int shifts;
+        Quality(String l, int s, String o) { label = l; shifts = s; overlap = o; }
+        @Override public String toString() { return label; }
+    }
+
+    /** How one song is split, and which of the parts are kept. */
+    record Recipe(Kind kind, List<String> parts, Quality quality, Format format) {
+        static Recipe all(Kind k, Quality q, Format f) { return new Recipe(k, k.parts, q, f); }
+        /** Which settings made a stem, as noted in stems.txt. */
+        String made() { return kind.model + " " + quality.name(); }
+        List<String> files() { return parts.stream().map(p -> p + "." + format.ext).toList(); }
+        String brief() {
+            return (parts.size() == kind.parts.size() ? kind.brief : String.join(", ", parts) + (kind == Kind.BEST ? " (best)" : ""))
+                    + (quality == Quality.NORMAL ? "" : " · " + quality.label.replace(" quality", "")) + " · " + format.label;
+        }
+    }
+
+    /** Whether one song or track is split, and how. */
+    static final class Pick {
+        boolean on;
+        Recipe recipe;
+    }
+
+    record Job(Path song, Recipe recipe) { }
+
+    // ------------------------------------------------------------------ existing stems
+
+    static Path folder(Path song) {
+        String f = song.getFileName().toString();
+        return song.resolveSibling("Stems").resolve(Exporter.safe(f.contains(".") ? f.substring(0, f.lastIndexOf('.')) : f, 140));
+    }
+
+    /** A stem counts as done only if it was made after the song was last saved. */
+    private static boolean fresh(Path stem, Path song) {
+        try { return Files.getLastModifiedTime(stem).compareTo(Files.getLastModifiedTime(song)) >= 0; } catch (IOException e) { return false; }
+    }
+
+    private static final String NOTES = "stems.txt";
+
+    /** Which settings made each stem file: "Vocals.flac = htdemucs NORMAL". */
+    private static Map<String, String> notes(Path dir) {
+        Map<String, String> m = new TreeMap<>();
+        try {
+            for (String l : Files.readAllLines(dir.resolve(NOTES))) { String[] p = l.split(" = ", 2); if (p.length == 2) m.put(p[0], p[1]); }
+        } catch (IOException ignored) { /* none yet */ }
+        return m;
+    }
+
+    enum Choice { REPLACE, SEPARATE, SKIP }
+
+    private static final String UNKNOWN = Kind.FOUR.model + " " + Quality.NORMAL.name(); // stems from before notes were kept
+    private static final Set<String> NAMES = Set.of("Vocals", "Instrumental", "Drums", "Bass", "Other", "Guitar", "Piano");
+
+    /** "htdemucs_ft MAX" -> "Best model, Maximum quality": used for folder names and in the question to the user. */
+    static String describe(String made) {
+        String[] p = made.split(" ");
+        String m = p[0].equals(Kind.BEST.model) ? "Best model, " : p[0].equals(Kind.SIX.model) ? "6 stems, " : "";
+        for (Quality q : Quality.values()) if (p.length > 1 && q.name().equals(p[1])) return m + q.label;
+        return m + Quality.NORMAL.label;
+    }
+
+    /** True once the user chose to keep versions apart for this song. */
+    private static boolean separated(Path dir) {
+        for (Kind k : Kind.values()) for (Quality q : Quality.values())
+            if (Files.isDirectory(dir.resolve(describe(k.model + " " + q.name())))) return true;
+        return false;
+    }
+
+    /** Where these stems belong: the song's stems folder, or a quality folder inside it. */
+    static Path target(Path song, Recipe r) {
+        Path dir = folder(song);
+        return separated(dir) ? dir.resolve(describe(r.made())) : dir;
+    }
+
+    /** True if these exact stems exist, are newer than the song, and were made with the same settings. */
+    static boolean done(Job j) {
+        Path dir = target(j.song, j.recipe);
+        Map<String, String> notes = notes(dir);
+        return j.recipe.files().stream().allMatch(f -> fresh(dir.resolve(f), j.song) && notes.getOrDefault(f, UNKNOWN).equals(j.recipe.made()));
+    }
+
+    /** The settings of an existing stem that splitting would overwrite with a different version, or null. */
+    static String clash(Job j) {
+        Path dir = target(j.song, j.recipe);
+        Map<String, String> notes = notes(dir);
+        for (String f : j.recipe.files()) {
+            String old = notes.getOrDefault(f, UNKNOWN);
+            if (Files.exists(dir.resolve(f)) && !old.equals(j.recipe.made())) return old;
+        }
+        return null;
+    }
+
+    /** Moves the stems lying directly in a song's folder into folders named after the settings that made them. */
+    static void separate(Path dir) throws IOException {
+        Map<String, String> notes = notes(dir);
+        List<Path> stems;
+        try (var st = Files.list(dir)) {
+            stems = st.filter(p -> {
+                String f = p.getFileName().toString();
+                int dot = f.lastIndexOf('.');
+                return dot > 0 && Files.isRegularFile(p) && NAMES.contains(f.substring(0, dot)) && Arrays.stream(Format.values()).anyMatch(x -> x.ext.equals(f.substring(dot + 1)));
+            }).toList();
+        }
+        for (Path p : stems) {
+            String f = p.getFileName().toString(), made = notes.getOrDefault(f, UNKNOWN);
+            Path to = Files.createDirectories(dir.resolve(describe(made)));
+            Files.move(p, to.resolve(f));
+            Map<String, String> n = notes(to);
+            n.put(f, made);
+            writeNotes(to, n);
+        }
+        Files.deleteIfExists(dir.resolve(NOTES));
+    }
+
+    private static void writeNotes(Path dir, Map<String, String> notes) throws IOException {
+        Files.write(dir.resolve(NOTES), notes.entrySet().stream().map(e -> e.getKey() + " = " + e.getValue()).toList());
+    }
+
+    // ------------------------------------------------------------------ splitting
+
+    static boolean cardTrouble(String m) { return m != null && m.matches("(?is).*(cuda|out of memory|cudnn|kernel image|nvidia).*"); }
+
+    private static final int BATCH = 10; // loads the model once per batch, while keeping temporary files small
+    private static final java.util.regex.Pattern PERCENT = java.util.regex.Pattern.compile("(\\d{1,3})%\\|");
+
+    /** Songs that the same Demucs run can do together: only which parts are kept, and their format, may differ. */
+    static List<List<Job>> batches(List<Job> jobs) {
+        Map<String, List<Job>> groups = new LinkedHashMap<>();
+        for (Job j : jobs) groups.computeIfAbsent(j.recipe.made() + (j.recipe.kind == Kind.VOCALS), k -> new ArrayList<>()).add(j);
+        List<List<Job>> out = new ArrayList<>();
+        for (List<Job> g : groups.values()) for (int i = 0; i < g.size(); i += BATCH) out.add(g.subList(i, Math.min(g.size(), i + BATCH)));
+        return out;
+    }
+
+    /**
+     * Writes Stems\<song>\Vocals.flac and so on next to each song. Returns how many songs were split.
+     * ask is called at most once, before any work, with the songs whose stems would be replaced by a different version.
+     */
+    static int split(List<Job> jobs, boolean skip, Function<List<Job>, Choice> ask, Consumer<String> log, BiConsumer<String, Double> status, BooleanSupplier cancel)
+            throws IOException, InterruptedException {
+        List<Job> todo = jobs.stream().distinct().filter(j -> !skip || !done(j)).toList();
+        if (todo.size() < jobs.size()) log.accept("  Stems already there for " + (jobs.size() - todo.size()) + ", skipped.");
+        List<Job> clashes = todo.stream().filter(j -> clash(j) != null).toList();
+        Set<Job> apart = new HashSet<>();
+        if (!clashes.isEmpty()) {
+            status.accept("Stems · waiting for your choice…", -1.0);
+            Choice c = ask.apply(clashes);
+            if (c == Choice.SEPARATE) apart.addAll(clashes);
+            if (c == Choice.SKIP) {
+                todo = todo.stream().filter(j -> !clashes.contains(j)).toList();
+                log.accept("  Kept the existing stems of " + clashes.size() + (clashes.size() == 1 ? " song." : " songs."));
+            }
+        }
+        String ffmpeg = Tools.need("ffmpeg").toString();
+        boolean gpu = !todo.isEmpty() && gpu(card());
+        double base = 0, total = todo.size();
+        int made = 0;
+        for (List<Job> group : batches(todo)) {
+            Path tmp = Files.createTempDirectory("stems-");
+            try {
+                Kind kind = group.get(0).recipe.kind;
+                Quality q = group.get(0).recipe.quality;
+                List<Job> batch = new ArrayList<>();
+                List<String> wavs = new ArrayList<>();
+                for (Job j : group) {
+                    status.accept("Stems · preparing " + j.song.getFileName(), -1.0);
+                    Path wav = tmp.resolve("s" + batch.size() + ".wav");
+                    Tools.run(List.of(ffmpeg, "-loglevel", "error", "-nostdin", "-y", "-i", j.song.toString(), "-map", "0:a:0", "-ar", "44100", "-ac", "2",
+                            "-c:a", "pcm_f32le", wav.toString()), l -> { }, cancel);
+                    double need = memory(Files.size(wav), kind), have = MEMORY;
+                    if (need > have * 0.8) {
+                        log.accept(String.format("  Skipped %s: splitting something this long needs about %.0f GB of memory, and this computer has %.0f GB. Cut it into tracks first.",
+                                j.song.getFileName(), need, have));
+                        Files.delete(wav);
+                        total--;
+                        continue;
+                    }
+                    batch.add(j); wavs.add(wav.toString());
+                }
+                if (batch.isEmpty()) continue;
+                List<String> cmd = new ArrayList<>(List.of(python().toString(), "-m", "demucs", "-n", kind.model, "-d", gpu ? "cuda" : "cpu",
+                        "--float32", "--clip-mode", "none", "--shifts", String.valueOf(q.shifts), "--overlap", q.overlap, "-o", tmp.resolve("out").toString(), "--filename", "{track}/{stem}.{ext}"));
+                if (kind == Kind.VOCALS) cmd.addAll(List.of("--two-stems", "vocals"));
+                cmd.addAll(wavs);
+                double from = base, all = total;
+                double[] seen = {0, 0}; // finished passes, last percentage
+                status.accept("Stems · loading the model (the first time downloads it)…", -1.0);
+                Consumer<String> watch = l -> {
+                    if (l.contains("B/s")) return; // the model's own download bar
+                    var m = PERCENT.matcher(l);
+                    if (!m.find()) return;
+                    double p = Integer.parseInt(m.group(1));
+                    if (p < seen[1]) seen[0]++;
+                    seen[1] = p;
+                    double done = Math.min(batch.size(), (seen[0] + p / 100) / (kind.passes * q.shifts));
+                    int k = Math.min(batch.size() - 1, (int) done);
+                    status.accept("Stems " + (int) (from + k + 1) + "/" + (int) all + " · " + batch.get(k).song.getFileName(), (from + done) / all);
+                };
+                try { Tools.run(cmd, env(), l -> { }, watch, cancel); }
+                catch (IOException e) {
+                    if (!gpu || !cardTrouble(e.getMessage())) throw e;
+                    // Better slow than not at all: do this and the remaining songs on the processor.
+                    log.accept("  The graphics card couldn't do this (" + e.getMessage() + "). Using the processor instead, which is slower.");
+                    gpu = false;
+                    seen[0] = seen[1] = 0;
+                    cmd.set(cmd.indexOf("cuda"), "cpu");
+                    Exporter.deleteTree(tmp.resolve("out"));
+                    Tools.run(cmd, env(), l -> { }, watch, cancel);
+                }
+                for (int i = 0; i < batch.size(); i++) {
+                    Job j = batch.get(i);
+                    status.accept("Stems · saving " + j.song.getFileName(), (base + batch.size()) / total);
+                    // Old stems only move or get replaced now, when the new ones are ready.
+                    if (apart.contains(j)) separate(folder(j.song));
+                    save(j, tmp.resolve("out").resolve(kind.model).resolve("s" + i), tmp, ffmpeg, cancel);
+                    log.accept("  Stems: " + target(j.song, j.recipe));
+                    made++;
+                }
+                base += batch.size();
+            } finally { Exporter.deleteTree(tmp); }
+        }
+        return made;
+    }
+
+    /** Converts the parts the user wants, with the song's tags, and moves them into place. */
+    private static void save(Job j, Path from, Path tmp, String ffmpeg, BooleanSupplier cancel) throws IOException, InterruptedException {
+        Path dir = target(j.song, j.recipe), tags = tmp.resolve("tags.txt");
+        Tools.run(List.of(ffmpeg, "-loglevel", "error", "-nostdin", "-y", "-i", j.song.toString(), "-map_chapters", "-1", "-f", "ffmetadata", tags.toString()), l -> { }, cancel);
+        String text = Files.readString(tags);
+        Files.createDirectories(dir);
+        Map<String, String> notes = notes(dir);
+        for (String part : j.recipe.parts) {
+            Files.writeString(tags, text.replaceFirst("(?m)^(title=.*)$", "$1 (" + part + ")"));
+            Format f = j.recipe.format;
+            Path wav = from.resolve((part.equals("Instrumental") ? "no_vocals" : part.toLowerCase(Locale.ROOT)) + ".wav"), out = tmp.resolve("part." + f.ext);
+            List<String> c = new ArrayList<>(List.of(ffmpeg, "-loglevel", "error", "-nostdin", "-y", "-i", wav.toString(), "-f", "ffmetadata", "-i", tags.toString(), "-map", "0:a:0", "-map_metadata", "1"));
+            c.addAll(f.args);
+            c.add(out.toString());
+            Tools.run(c, l -> { }, cancel);
+            Files.move(out, dir.resolve(part + "." + f.ext), StandardCopyOption.REPLACE_EXISTING);
+            notes.put(part + "." + f.ext, j.recipe.made());
+        }
+        writeNotes(dir, notes);
+    }
+
+    /** This computer's memory in GB. */
+    private static final double MEMORY = ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getTotalMemorySize() / 1073741824.0;
+
+    /** Demucs holds a whole song and all its stems in memory. Measured: 6.6 GB for 20 minutes with 4 stems, 9.6 with the best model. */
+    static double memory(long wavBytes, Kind k) { return 1.5 + wavBytes / 1073741824.0 * (k.passes > 1 || k == Kind.SIX ? 25 : 19); }
+}

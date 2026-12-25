@@ -1,0 +1,52 @@
+PLEASE READ BEFORE INSTALLING
+
+WHAT MIXCARVER NEEDS
+
+- WINDOWS 10 OR 11, 64-BIT.
+- FFMPEG, a free program the app offers to download the first time (about 180 MB).
+- NO GRAPHICS CARD is needed to cut and tag files.
+
+ONLY IF YOU WANT TO SPLIT SONGS INTO STEMS
+
+- AN EXTRA DOWNLOAD: 2 to 3 GB with an NVIDIA card, or about 300 MB without one.
+- FREE DISK SPACE: about 5 GB with an NVIDIA card, or about 1 GB without one.
+- 8 GB OF MEMORY OR MORE is recommended.
+- AN NVIDIA CARD IS OPTIONAL: 2 GB of memory or more, GTX 900 series or newer, with an up-to-date driver. Without one, the processor does the work. That is several times slower. AMD and Intel graphics cards are not used.
+
+The app shows this again, and asks, before it downloads anything.
+
+BY INSTALLING IT, YOU AGREE THAT:
+
+1. You are responsible for how you use it. Only use recordings you own, that are free to use, or that you have permission to use. Copyright law differs between countries.
+
+2. You will not use it to share, sell or publicly play music without permission from the rights holders. This includes stems made from someone else's song.
+
+3. The app can download other free software (FFmpeg and, for stems, uv, Python, PyTorch and Demucs) from official sources. It asks first. Each has its own licence, listed in THIRD_PARTY_NOTICES.
+
+4. Cover art comes from your files unless you choose a Deezer option in the app. Then it sends artist names and track titles to Deezer.
+
+5. The software comes with no warranty. The full licence follows.
+
+----------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2026 Mixcarver contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

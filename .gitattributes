@@ -1,0 +1,6 @@
+* text=auto
+*.bat text eol=crlf
+*.vbs text eol=crlf
+*.iss text eol=crlf
+installer/agreement.txt text eol=crlf
+*.png binary

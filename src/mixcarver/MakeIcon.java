@@ -1,0 +1,37 @@
+package mixcarver;
+
+import javax.imageio.ImageIO;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.nio.*;
+import java.nio.file.*;
+
+/** Build step: writes the .ico and the installer pictures. Usage: MakeIcon outDir */
+public final class MakeIcon {
+    public static void main(String[] a) throws Exception {
+        Path out = Files.createDirectories(Paths.get(a[0]));
+        int[] sizes = {16, 24, 32, 48, 64, 128, 256};
+        ByteBuffer head = ByteBuffer.allocate(6 + 16 * sizes.length).order(ByteOrder.LITTLE_ENDIAN);
+        head.putShort((short) 0).putShort((short) 1).putShort((short) sizes.length);
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        for (int s : sizes) {
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            ImageIO.write(Ui.icon(s), "png", b);
+            head.put((byte) s).put((byte) s).putShort((short) 0).putShort((short) 1).putShort((short) 32).putInt(b.size()).putInt(head.capacity() + body.size());
+            b.writeTo(body);
+        }
+        try (OutputStream o = Files.newOutputStream(out.resolve("Mixcarver.ico"))) { o.write(head.array()); body.writeTo(o); }
+        picture(110, 110, 90, out.resolve("wizard-small.bmp"));
+        picture(410, 797, 260, out.resolve("wizard-large.bmp"));
+    }
+
+    private static void picture(int w, int h, int icon, Path file) throws IOException {
+        BufferedImage b = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = b.createGraphics();
+        g.setColor(Color.WHITE); g.fillRect(0, 0, w, h);
+        g.drawImage(Ui.icon(icon), (w - icon) / 2, (h - icon) / 2, null);
+        g.dispose();
+        ImageIO.write(b, "bmp", file.toFile());
+    }
+}
