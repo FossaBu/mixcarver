@@ -124,5 +124,3 @@ If something **in this repository** concerns you, please open an issue saying wh
 
 ## Licence
 The app's own code is under the [MIT licence](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the projects it builds on, above all [FFmpeg](https://ffmpeg.org) and [Demucs](https://github.com/adefossez/demucs).
-
-Written with the help of Claude Code.
