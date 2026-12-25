@@ -1,8 +1,33 @@
-# Mixcarver
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.png">
+    <img src="docs/logo-light.png" alt="Mixcarver: A desktop app for cutting mixes and splitting stems" width="560">
+  </picture>
+</h1>
 
 **A graphical front end for FFmpeg and Demucs, with mix cutting, tagging and cover art built in.**
 
 Windows app that cuts long mixes into separate tagged tracks, and splits songs into stems (vocals, drums, bass and more).
+
+## What it does
+![The three steps: add your files, paste the track list, save](docs/overview.png)
+
+### Cut a long mix into tracks
+Paste a track list, load a `.cue` file, or use the chapters already in the file.
+
+![A long mix cut into six tracks at their start times](docs/cut.png)
+
+### Split songs into stems
+Get the vocals, drums, bass and the rest as separate files, and keep only the ones you want.
+
+![The stem options, and one song split into vocals, drums, bass and other](docs/stems.png)
+
+### Give each track its own cover
+Use your own picture, search Deezer, or keep the original.
+
+![Clicking a track's cover opens it large, with buttons to change it](docs/covers.png)
+
+<sub>Music and covers shown: songs from *Ashes* and *The Shade From Our Trees* by [Josh Woodward](https://www.joshwoodward.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). For these pictures, six of the songs were joined into one mix and "Let It In" was split into stems. Josh Woodward isn't connected with this app.</sub>
 
 ## Requirements
 
