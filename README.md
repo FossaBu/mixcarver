@@ -39,26 +39,33 @@ Use your own picture, search Deezer, or keep the original.
 > - **Memory: 8 GB or more recommended**
 > - **NVIDIA graphics card: optional.** 2 GB of memory or more, GTX 900 series or newer, with an up-to-date driver. AMD and Intel cards are not used.
 
-How long a 4-minute song took to split, with *4 stems* at normal quality:
+How long a 4-minute song takes to split:
 
-| | Time |
-|---|---|
-| NVIDIA RTX 3090 | 7 seconds |
-| No graphics card, 16-core Ryzen 9 5950X | 55 seconds |
+| | 4 stems, normal | High | Best | Maximum |
+|---|---|---|---|---|
+| NVIDIA RTX 3090 | 9 seconds | 20 seconds | 30 seconds | 1 min 10 s |
+| No graphics card, 16-core Ryzen 9 5950X desktop | 44 seconds | 2 min 20 s | 3 minutes | 10 minutes |
+| No graphics card, 8-core Ryzen AI 7 350 laptop | 1 min 10 s | 4 minutes | 5 minutes | 18 minutes |
 
-An ordinary laptop without an NVIDIA card will take longer than that. Older NVIDIA cards get a PyTorch version that still supports them, but only an RTX 3090 has been tested. If the card can't do it, the app carries on with the processor.
+The normal times were measured. The others are worked out from 1-minute tests. An older laptop will take longer. Once stems are set up, the app measures your own computer and shows a rough time next to the stem options. Click **Runs on** to see more or to measure again.
+
+Older NVIDIA cards get a PyTorch version that still supports them, but only an RTX 3090 has been tested. If the card can't do it, the app carries on with the processor.
 
 ## Install
 Download the latest `Mixcarver-Setup` from this page's **Releases** and run it. Java is included.
 The installer isn't code-signed, so Windows SmartScreen may warn you about it.
 
-The first time, press **Get ffmpeg** at the top right (about 180 MB). The app looks for `ffmpeg` in `%USERPROFILE%\.mixcarver\tools`, then in a `tools` folder next to the app, then on the `PATH`. Downloads come from GitHub and are checked against their published SHA-256.
+The first time you add files, the app offers to get `ffmpeg` (about 180 MB). You can also press **Get ffmpeg** at the top right. The app looks for `ffmpeg` in `%USERPROFILE%\.mixcarver\tools`, then in a `tools` folder next to the app, then on the `PATH`. Downloads come from GitHub and are checked against their published SHA-256.
 
 ## Use
 1. **Files**: add audio files or whole folders, or drop files, folders and `.cue` sheets anywhere on the window. It reads MP3, M4A, AAC, FLAC, WAV, AIFF, OGG and OPUS.
 2. **Songs and stems**: select a file to see its songs: every track of a mix, or the file itself. Double-click an artist, title or start time to change it, and click a picture to see it large.
 3. Press **+ Stems** on any song you want split.
 4. Choose the format and press **Save**. Your original files are never changed.
+
+**Dark theme** at the top right switches between a light and a dark look. The installer asks which one to start with.
+
+![The app in its light and dark theme](docs/theme.png)
 
 ### Cutting mixes
 Timestamps are taken from chapters in the file, a `.cue` sheet, or a `.txt` file with the same name.
@@ -92,7 +99,7 @@ Types:
 - *4 stems* gives vocals, drums, bass and other. *Best* uses a finer model that takes about four times as long.
 - *6 stems* adds guitar and piano. The makers say piano does not work well yet.
 
-**Quality** splits each song several times at slightly different offsets and averages the results: High does 3 rounds, Maximum 10. It takes longer and the improvement is subtle, so if a stem sounds wrong, try *4 stems, best* first.
+**Quality** splits each song several times at slightly different offsets and averages the results: High does 3 rounds, Maximum 10. It takes longer and the improvement is subtle, so if a stem sounds wrong, try *4 stems, best* first. Without an NVIDIA card, the app warns you before using Maximum.
 
 If a song already has stems made with a different quality or model, the app asks what to do:
 - *Keep both* puts each version in its own folder, such as `Stems\<song>\Maximum quality\`. That song then always uses folders, and you are not asked again.

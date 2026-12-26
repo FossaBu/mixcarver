@@ -58,7 +58,8 @@ final class Tools {
         try {
             while (!p.waitFor(150, TimeUnit.MILLISECONDS))
                 if (cancel.getAsBoolean()) throw new InterruptedException("Cancelled");
-            out.join(); er.join();
+            // Normally these end with the program. A process it left behind can keep them open, and that must not hold up the app.
+            out.join(5000); er.join(1000);
         } finally {
             if (p.isAlive()) {
                 p.descendants().forEach(ProcessHandle::destroyForcibly);

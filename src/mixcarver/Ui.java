@@ -15,9 +15,11 @@ import java.util.prefs.Preferences;
 /** Colours, fonts and small building blocks for the window. */
 abstract class Ui {
     static final Color INK = new Color(0x1B, 0x1B, 0x2F), CORAL = new Color(0xFB, 0x71, 0x85), YELLOW = new Color(0xFA, 0xCC, 0x15), MINT = new Color(0x5E, 0xEA, 0xD4), SKY = new Color(0x7D, 0xD3, 0xFC);
-    static final Color ACCENT = INK, ACCENT_DARK = new Color(0x3B, 0x3B, 0x5C), NAVY = new Color(0x0A, 0x0A, 0x1E);
-    static final Color BG = new Color(0xF4, 0xF4, 0xF6), CARD = Color.WHITE, MUTED = new Color(0x6B, 0x6B, 0x7B);
-    static final Color LINE = new Color(0xDD, 0xDD, 0xE3), SELECT = new Color(0xDD, 0xF7, 0xF2), HOVER = new Color(0xF3, 0xF6, 0xF8), STRIPE = new Color(0xFA, 0xFA, 0xFB);
+    static final Color ACCENT = new Theme.Shade(0x1B1B2F, 0x5EEAD4), ACCENT_DARK = new Theme.Shade(0x3B3B5C, 0x3CCDB6), NAVY = new Theme.Shade(0x0A0A1E, 0xE8E9F0);
+    static final Color BG = new Theme.Shade(0xF4F4F6, 0x14151B), CARD = new Theme.Shade(0xFFFFFF, 0x1E1F27), MUTED = new Theme.Shade(0x6B6B7B, 0x9FA2B4);
+    /** Text on ACCENT, and on MINT. */
+    static final Color ON_ACCENT = new Theme.Shade(0xFFFFFF, 0x0A0A1E), ON_MINT = new Color(0x0A0A1E);
+    static final Color LINE = new Theme.Shade(0xDDDDE3, 0x343640), SELECT = new Theme.Shade(0xDDF7F2, 0x1D4742), HOVER = new Theme.Shade(0xF3F6F8, 0x282A34), STRIPE = new Theme.Shade(0xFAFAFB, 0x22242D);
 
     final Preferences prefs = Preferences.userRoot().node(System.getProperty("mixcarver.settings", "mixcarver")) /* tests use their own */;
 
@@ -32,7 +34,7 @@ abstract class Ui {
                 super.paintComponent(g);
             }
         };
-        badge.setForeground(Color.WHITE); badge.setFont(font(Font.BOLD, 12));
+        badge.setForeground(ON_ACCENT); badge.setFont(font(Font.BOLD, 12));
         Dimension d = new Dimension(22, 22);
         badge.setPreferredSize(d); badge.setMinimumSize(d); badge.setMaximumSize(d);
         JLabel t = label(title);
@@ -48,7 +50,7 @@ abstract class Ui {
     static JScrollPane scroll(JComponent c) {
         JScrollPane sp = new JScrollPane(c);
         sp.setBorder(new LineBorder(LINE));
-        sp.getViewport().setBackground(Color.WHITE);
+        sp.getViewport().setBackground(CARD);
         return sp;
     }
 
@@ -58,6 +60,7 @@ abstract class Ui {
         t.setDefaultRenderer(String.class, new Stripe());
         TableCellRenderer box = t.getDefaultRenderer(Boolean.class);
         t.setDefaultRenderer(Boolean.class, (tb, v, sel, foc, r, c) -> {
+            if (box instanceof JComponent j) Theme.fresh(j);
             Component x = box.getTableCellRendererComponent(tb, v, sel, false, r, c);
             x.setBackground(Grid.back(tb, sel, r));
             return x;
@@ -65,7 +68,7 @@ abstract class Ui {
         JTableHeader h = t.getTableHeader();
         h.setReorderingAllowed(false);
         DefaultTableCellRenderer hr = new DefaultTableCellRenderer();
-        hr.setBackground(new Color(0xF7, 0xF7, 0xF9)); hr.setForeground(MUTED);
+        hr.setBackground(new Theme.Shade(0xF7F7F9, 0x252731)); hr.setForeground(MUTED);
         h.setDefaultRenderer((tb, v, sel, foc, r, c) -> {
             JLabel l = (JLabel) hr.getTableCellRendererComponent(tb, v, false, false, r, c);
             l.setFont(font(Font.BOLD, 12));
@@ -91,14 +94,15 @@ abstract class Ui {
     static final class MainButton extends JButton {
         MainButton(String t) {
             super(t);
-            setFont(font(Font.BOLD, 14)); setForeground(Color.WHITE);
+            setFont(font(Font.BOLD, 14)); setForeground(ON_ACCENT);
             setContentAreaFilled(false); setFocusPainted(false); setBorderPainted(false); setOpaque(false);
             setBorder(new EmptyBorder(10, 22, 10, 22));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         }
+        @Override public void updateUI() { super.updateUI(); setBorder(new EmptyBorder(10, 22, 10, 22)); setMargin(null); }
         @Override protected void paintComponent(Graphics g) {
             Graphics2D g2 = smooth(g.create());
-            g2.setColor(!isEnabled() ? new Color(0xB4, 0xB4, 0xC2) : getModel().isPressed() || getModel().isRollover() ? ACCENT_DARK : ACCENT);
+            g2.setColor(!isEnabled() ? new Theme.Shade(0xB4B4C2, 0x2B4B4A) : getModel().isPressed() || getModel().isRollover() ? ACCENT_DARK : ACCENT);
             g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
             g2.dispose();
             super.paintComponent(g);
@@ -119,6 +123,32 @@ abstract class Ui {
         k.setMinWidth(w); k.setPreferredWidth(w); k.setMaxWidth(max);
     }
 
+    private static boolean menus;
+    /** Gives every text field and text area the usual right-click menu, also those in tables and message boxes. */
+    static void editMenus() {
+        if (menus) return;
+        menus = true;
+        Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
+            if (e instanceof MouseEvent m && m.isPopupTrigger() && m.getComponent() instanceof javax.swing.text.JTextComponent t && t.isEnabled()) {
+                t.requestFocusInWindow();
+                editMenu(t).show(t, m.getX(), m.getY());
+            }
+        }, AWTEvent.MOUSE_EVENT_MASK);
+    }
+
+    static JPopupMenu editMenu(javax.swing.text.JTextComponent t) {
+        boolean some = t.getSelectionStart() != t.getSelectionEnd(), text;
+        try { text = Toolkit.getDefaultToolkit().getSystemClipboard().isDataFlavorAvailable(java.awt.datatransfer.DataFlavor.stringFlavor); }
+        catch (IllegalStateException e) { text = true; } // another program is using the clipboard right now
+        JPopupMenu m = new Theme.Menu();
+        if (t.isEditable()) m.add(menu("Cut", t::cut)).setEnabled(some);
+        m.add(menu("Copy", t::copy)).setEnabled(some);
+        if (t.isEditable()) m.add(menu("Paste", t::paste)).setEnabled(text);
+        m.addSeparator();
+        m.add(menu("Select all", t::selectAll)).setEnabled(t.getDocument().getLength() > 0);
+        return m;
+    }
+
     static JMenuItem menu(String s, Runnable r) { JMenuItem m = new JMenuItem(s); m.addActionListener(e -> r.run()); return m; }
     static JTextField field() {
         JTextField f = new JTextField();
@@ -133,7 +163,7 @@ abstract class Ui {
     static JLabel plain(String s) { return new JLabel(s); }
     static String html(String s) { return "<html>" + s.replace("&", "&amp;").replace("<", "&lt;") + "</html>"; }
     /** Taken this way, letters that Segoe UI lacks (Japanese and so on) come from another font. */
-    static Font font(int style, int size) { return javax.swing.text.StyleContext.getDefaultStyleContext().getFont("Segoe UI", style, size); }
+    static Font font(int style, int size) { return javax.swing.text.StyleContext.getDefaultStyleContext().getFont("Segoe UI", style, size).deriveFont((float) size); } // derived, because a change of theme replaces the original kind
     static Graphics2D smooth(Graphics g) { Graphics2D g2 = (Graphics2D) g; g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON); return g2; }
 
     static JPanel row(Component... cs) {
@@ -152,8 +182,8 @@ abstract class Ui {
         public int getIconHeight() { return 18; }
         public void paintIcon(Component c, Graphics g0, int x, int y) {
             Graphics2D g = smooth(g0.create());
-            g.setColor(INK); g.fillOval(x, y, 17, 17);
-            g.setColor(Color.WHITE); g.setFont(font(Font.BOLD, 12));
+            g.setColor(ACCENT); g.fillOval(x, y, 17, 17);
+            g.setColor(ON_ACCENT); g.setFont(font(Font.BOLD, 12));
             g.drawString("i", x + (17 - g.getFontMetrics().stringWidth("i")) / 2f, y + 13f);
             g.dispose();
         }

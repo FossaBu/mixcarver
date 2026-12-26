@@ -35,6 +35,10 @@ final class StemsBar extends JPanel {
     private List<Pick> picks = List.of();
     private boolean filling;
     private volatile Card card;
+    private volatile boolean looked; // for a card
+    private boolean warned;
+    private volatile Speed speed;    // measured on this computer, or null
+    private final JLabel time = Ui.muted("");
 
     StemsBar(Host host, Preferences prefs) {
         super(new GridBagLayout());
@@ -46,13 +50,13 @@ final class StemsBar extends JPanel {
         quality.setToolTipText("Splits each song several times and averages the results: High 3 times, Maximum 10. Slower, and a subtle improvement");
         engine.setToolTipText("What splits the songs. Click to check your hardware again or change it");
         on.setFont(Ui.font(Font.BOLD, 13));
-        on.addActionListener(e -> { if (filling) return; set(picks, on.isSelected()); host.stemsChanged(); });
-        kind.addActionListener(e -> { if (filling) return; fill(((Kind) kind.getSelectedItem()).parts); changed(); });
-        quality.addActionListener(e -> changed()); format.addActionListener(e -> changed());
+        on.addActionListener(e -> { if (filling) return; set(picks, on.isSelected()); host.stemsChanged(); if (on.isSelected()) later(false); });
+        kind.addActionListener(e -> { if (filling) return; fill(((Kind) kind.getSelectedItem()).parts); changed(); later(false); });
+        quality.addActionListener(e -> { if (filling) return; changed(); later(true); }); format.addActionListener(e -> changed());
         parts.setOpaque(false);
         fill(((Kind) kind.getSelectedItem()).parts);
 
-        setBackground(new Color(0xF7, 0xF8, 0xFA));
+        setBackground(new Theme.Shade(0xF7F8FA, 0x191A21));
         setBorder(new CompoundBorder(new LineBorder(Ui.LINE), new EmptyBorder(8, 10, 8, 10)));
         GridBagConstraints c = new GridBagConstraints();
         c.gridx = 0; c.weightx = 1; c.fill = GridBagConstraints.HORIZONTAL; c.insets = new Insets(2, 0, 2, 0);
@@ -61,7 +65,7 @@ final class StemsBar extends JPanel {
         top.setOpaque(false);
         top.add(Ui.row(on, info()), BorderLayout.WEST); top.add(about, BorderLayout.CENTER); top.add(engine, BorderLayout.EAST);
         add(top, c);
-        add(Ui.row(kind, quality, Ui.muted("as"), format, Box.createHorizontalGlue()), c);
+        add(Ui.row(kind, quality, Ui.muted("as"), format, Box.createHorizontalStrut(10), time, Box.createHorizontalGlue()), c);
         JPanel keep = new JPanel(new BorderLayout());
         keep.setOpaque(false);
         keep.add(Ui.muted("Keep"), BorderLayout.WEST); keep.add(parts, BorderLayout.CENTER);
@@ -121,11 +125,32 @@ final class StemsBar extends JPanel {
         usable();
     }
 
+    /** True if the processor will do the work, now or once the add-on is installed. */
+    private boolean slow() { return Stems.processorOnly || (Stems.installed() ? !Stems.gpu(card) : Stems.build(card).equals("cpu")); }
+
+    /** Asks once the list has closed. A box ignores changes made while it is still telling others about the last one. */
+    private void later(boolean picked) { SwingUtilities.invokeLater(() -> warn(picked)); }
+
+    /** Says so when the chosen options would keep a processor busy for hours. Once is enough, unless the user picks such a quality again. */
+    void warn(boolean picked) {
+        if (!looked && !Stems.processorOnly || warned && !picked) return;
+        Recipe r = recipe();
+        double times = Stems.effort(r.kind(), r.quality());
+        if (times < Stems.LONG || !slow()) return;
+        warned = true;
+        String m = "<html><body style='width:360px'><b>This can take a very long time</b><br><br>Stems run on the processor on this computer. With these options a 4-minute song takes about "
+                + (speed != null ? Stems.about(speed.song(r.kind(), r.quality())) + ". At normal quality it is about " + Stems.about(speed.song(Kind.FOUR, Quality.NORMAL)) + "."
+                : Stems.about(times * Stems.LAPTOP) + " on a recent laptop, and longer on an older one. At normal quality it is little more than a minute.") + "<br><br>The improvement is subtle. Normal quality is a good choice for most songs.</body></html>";
+        String[] o = {"Use normal quality", "Keep " + r.quality().label.toLowerCase(Locale.ROOT)};
+        if (JOptionPane.showOptionDialog(host.frame(), m, "Stems", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, o, o[0]) == 0) quality.setSelectedItem(Quality.NORMAL);
+    }
+
     private void changed() {
         if (filling) return;
         Recipe r = recipe();
         for (Pick p : picks) if (p.on) p.recipe = r;
         save();
+        times();
         host.stemsChanged();
     }
 
@@ -149,6 +174,7 @@ final class StemsBar extends JPanel {
                 kind.setSelectedItem(r.kind()); quality.setSelectedItem(r.quality()); format.setSelectedItem(r.format());
                 fill(r.parts());
             } else usable();
+            times();
             about.setText(total == 0 ? " " : ps.isEmpty() ? "Select the songs you want to split" : (total == 1 ? "" : ps.size() + " selected") + (!yes.isEmpty() && yes.size() < ps.size() ? ", " + yes.size() + " of them on" : "")
                     + (kinds > 1 ? ". They have different options; a change here applies to all of them" : ""));
             about.setToolTipText(about.getText().isBlank() ? null : about.getText());
@@ -171,10 +197,23 @@ final class StemsBar extends JPanel {
     /** Looks for a card; slow the first time, so not on the window's own thread. */
     private void look() {
         card = Stems.card();
+        looked = true;
         SwingUtilities.invokeLater(this::refresh);
     }
 
-    void refresh() { engine.setText(Stems.installed() ? "Runs on: " + runsOn().replace("NVIDIA GeForce ", "NVIDIA ") : "Set up stems…"); }
+    void refresh() {
+        speed = Stems.speed(card);
+        times();
+        engine.setText(Stems.installed() ? "Runs on: " + runsOn().replace("NVIDIA GeForce ", "NVIDIA ") : "Set up stems…");
+    }
+
+    /** Next to the options: how long a song takes with them. */
+    private void times() {
+        Speed s = speed;
+        time.setMinimumSize(new Dimension(10, 16));
+        time.setText(s == null ? "" : "About " + Stems.about(s.song((Kind) kind.getSelectedItem(), (Quality) quality.getSelectedItem())) + " a song");
+        time.setToolTipText(s == null ? null : "A rough guide for a 4-minute song, measured on this computer. Several songs in one go are a little faster each");
+    }
 
     /** True if another version of the add-on would suit this computer better. */
     private boolean outdated(String trouble) {
@@ -199,6 +238,7 @@ final class StemsBar extends JPanel {
             text.setText("<html><body style='width:400px'><b>Now using: " + esc(runsOn()) + "</b><br><br>Graphics card: "
                     + (c == null ? "no NVIDIA card found" : esc(c.name()) + ", " + Math.round(c.memory() / 1024.0) + " GB, driver " + String.format(Locale.ROOT, "%.2f", c.driver()))
                     + "<br>Installed version: " + (v.equals("cpu") ? "processor only" : "for NVIDIA cards (" + v + ")")
+                    + (v.isEmpty() ? "" : speed == null ? "<br><br>Press Check hardware again to see how long songs take on this computer." : guide(speed))
                     + (checked[1].isEmpty() ? "" : "<br><br>" + esc(checked[1]))
                     + (outdated(checked[0]) ? "<br><br>Another version suits this card better. It is a 2 to 3 GB download." : "") + "</body></html>");
             install.setVisible(outdated(checked[0]));
@@ -220,13 +260,17 @@ final class StemsBar extends JPanel {
                     try { bad = Stems.test(() -> false); } catch (InterruptedException x) { return; }
                     m = bad == null ? "Checked: the card works." : "The card can't be used: " + bad;
                 }
+                if (bad == null && !host.busy()) try {
+                    SwingUtilities.invokeLater(() -> rescan.setText("Measuring speed…"));
+                    Stems.measure(card, () -> !d.isDisplayable());
+                } catch (java.io.IOException x) { host.log("The speed of stems couldn't be measured: " + x.getMessage()); } catch (InterruptedException x) { return; }
                 String problem = bad;
                 SwingUtilities.invokeLater(() -> { checked[0] = problem; checked[1] = m; rescan.setEnabled(true); rescan.setText("Check hardware again"); refresh(); show.run(); });
             }, "hardware").start();
         });
         install.addActionListener(e -> { d.dispose(); host.installStems(); });
         JPanel p = new JPanel();
-        p.setBackground(Color.WHITE);
+        p.setBackground(Ui.CARD);
         p.setBorder(new EmptyBorder(16, 18, 14, 18));
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
         for (JComponent c : List.of(text, auto, cpu, Ui.row(rescan, install, Box.createHorizontalGlue(), close))) { c.setAlignmentX(0); p.add(c); p.add(Box.createVerticalStrut(8)); }
@@ -236,6 +280,14 @@ final class StemsBar extends JPanel {
         d.setResizable(false);
         d.setLocationRelativeTo(host.frame());
         d.setVisible(true);
+    }
+
+    /** What to expect from the main choices. */
+    private static String guide(Speed s) {
+        StringBuilder b = new StringBuilder("<br><br><b>Rough times for a 4-minute song</b><table cellpadding='1'>");
+        Object[][] rows = {{"4 stems, normal quality", Kind.FOUR, Quality.NORMAL}, {"4 stems, high quality", Kind.FOUR, Quality.HIGH}, {"4 stems, best model", Kind.BEST, Quality.NORMAL}, {"4 stems, maximum quality", Kind.FOUR, Quality.MAX}};
+        for (Object[] r : rows) b.append("<tr><td>").append(r[0]).append("&nbsp;&nbsp;&nbsp;</td><td>").append(Stems.about(s.song((Kind) r[1], (Quality) r[2]))).append("</td></tr>");
+        return b.append("</table>").toString();
     }
 
     private static String esc(String s) { return s.replace("&", "&amp;").replace("<", "&lt;"); }
@@ -249,6 +301,7 @@ final class StemsBar extends JPanel {
                 + "<b>Download: " + (slow ? "about 300 MB" : "2 to 3 GB") + "<br>Disk space: " + (slow ? "about 1 GB" : "about 5 GB") + "<br>Memory: 8 GB or more recommended</b><br><br>"
                 + "<b>Graphics card:</b> optional. An NVIDIA card with 2 GB or more (GTX 900 series or newer) makes it much faster. AMD and Intel cards are not used.<br><br>"
                 + "<b>This computer:</b> " + esc(Stems.hardware(c)) + "<br><br>"
+                + "<b>Time:</b> " + (slow ? "a 4-minute song took 1 minute on a recent laptop at normal quality, and 18 minutes at maximum. Older computers need longer" : "a 4-minute song took 9 seconds on an RTX 3090 at normal quality. Smaller cards need longer") + ". This computer's own speed is measured after the download.<br><br>"
                 + "Saved in " + Tools.HOME.resolve("stems") + "</body></html>";
         return JOptionPane.showOptionDialog(host.frame(), m, "Stems", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, buttons, buttons[0]);
     }

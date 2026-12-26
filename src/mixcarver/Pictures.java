@@ -111,8 +111,8 @@ final class Pictures {
         public int getIconHeight() { return SMALL; }
         public void paintIcon(Component c, Graphics g0, int x, int y) {
             Graphics2D g = Ui.smooth(g0.create());
-            g.setColor(new Color(0xE9, 0xEA, 0xF0)); g.fillRoundRect(x, y, SMALL, SMALL, 8, 8);
-            g.setColor(new Color(0xA9, 0xAB, 0xBA));
+            g.setColor(new Theme.Shade(0xE9EAF0, 0x2E303B)); g.fillRoundRect(x, y, SMALL, SMALL, 8, 8);
+            g.setColor(new Theme.Shade(0xA9ABBA, 0x6B6E80));
             g.setStroke(new BasicStroke(2f));
             g.fillOval(x + 11, y + 22, 8, 6); g.drawLine(x + 18, y + 25, x + 18, y + 9); g.drawLine(x + 18, y + 9, x + 24, y + 13);
             g.dispose();
@@ -122,7 +122,7 @@ final class Pictures {
     // ------------------------------------------------------------------ choosing
 
     void menu(Song s, Component on, int x, int y, Frame frame) {
-        JPopupMenu m = new JPopupMenu();
+        JPopupMenu m = new Theme.Menu();
         m.add(Ui.menu("View larger", () -> open(s, frame, null)));
         m.addSeparator();
         m.add(Ui.menu("Choose image file…", () -> choose(s, frame)));
@@ -167,7 +167,7 @@ final class Pictures {
         Large(Frame frame) {
             super(frame, "Cover", false);
             JPanel p = new JPanel(new BorderLayout(0, 10));
-            p.setBackground(Color.WHITE);
+            p.setBackground(Ui.CARD);
             p.setBorder(new EmptyBorder(14, 14, 12, 14));
             image.setPreferredSize(new Dimension(500, 500));
             image.setOpaque(true); image.setBackground(Ui.BG); image.setForeground(Ui.MUTED); image.setFont(Ui.font(Font.PLAIN, 13));

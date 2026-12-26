@@ -74,12 +74,33 @@ public final class WindowTest {
         if (button(dialog(), "Open folder") == null) check("open folder", "missing", "there");
         return m[0];
     }
+    /** Picks Maximum from the open list, as on a computer without a card, and changes its mind in the warning. What counts is what the song will really be split with. */
+    static void slowWarning() throws Exception {
+        boolean was = Stems.processorOnly;
+        Stems.processorOnly = true;
+        JComboBox<?>[] q = {null};
+        ui(() -> { q[0] = box(app.stems, Stems.Quality.MAX); q[0].showPopup(); });
+        SwingUtilities.invokeLater(() -> { q[0].setSelectedItem(Stems.Quality.MAX); q[0].hidePopup(); });
+        until("slow warning", 5, () -> dialog() != null);
+        ui(() -> { check("list closed behind the warning", q[0].isPopupVisible(), false); button(dialog(), "Use normal quality").doClick(); });
+        until("warning gone", 5, () -> dialog() == null); Thread.sleep(200);
+        ui(() -> { check("quality shown", q[0].getSelectedItem(), Stems.Quality.NORMAL); int s = app.songs.getSelectedRow(); check("quality used", String.valueOf(app.songModel.getValueAt(s, 7)).contains("Max"), false); });
+        Stems.processorOnly = was;
+    }
+    static JComboBox<?> box(Container c, Object has) {
+        for (Component x : c.getComponents()) {
+            if (x instanceof JComboBox<?> b) { for (int i = 0; i < b.getItemCount(); i++) if (b.getItemAt(i) == has) return b; }
+            else if (x instanceof Container k) { JComboBox<?> b = box(k, has); if (b != null) return b; }
+        }
+        return null;
+    }
     static void close() throws Exception { ui(() -> button(dialog(), "Close").doClick()); until("closing", 5, () -> dialog() == null); }
 
     public static void main(String[] a) throws Exception {
         Path in = Paths.get(a[0]); out = Files.createDirectories(Paths.get(a[1]));
         if (System.getProperty("mixcarver.settings") == null) throw new IllegalStateException("use test settings");
-        UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+        Theme.prefs().putBoolean("dark", Boolean.getBoolean("dark")); // -Ddark=true runs all of this in the dark look
+        Theme.start();
         ui(() -> { app = new App(); app.start(List.of(in.resolve("mix.mp3"), in.resolve("one.mp3"), in.resolve("two.mp3"))); app.outDir.setText(out.resolve("saved").toString()); });
         until("reading", 30, () -> app.itemModel.rows.size() == 3 && app.itemModel.rows.stream().allMatch(i -> i.detailed));
         List<Item> r = app.itemModel.rows;
@@ -104,6 +125,7 @@ public final class WindowTest {
         click(app.songs, 1, 7, 0); check("stems off", r.get(0).marks().get(1).stems.on, false);
         click(app.songs, 1, 7, 0);
         ui(() -> { pickIn(0, Stems.Kind.SIX); pickIn(1, Stems.Quality.HIGH); pickIn(2, Stems.Format.WAV); for (String s : List.of("Vocals", "Bass", "Other", "Piano")) part(s).doClick(); });
+        slowWarning(); ui(() -> pickIn(1, Stems.Quality.HIGH));
         check("track options", app.songModel.getValueAt(1, 7), new Grid.Chip(true, "Drums, Guitar · High · WAV 24-bit"));
         check("others untouched", app.songModel.getValueAt(0, 7), new Grid.Chip(false, "+ Stems"));
 

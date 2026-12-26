@@ -109,6 +109,51 @@ final class Stems {
         } catch (IOException e) { return e.getMessage().replaceFirst("^\\w+Error: ", ""); }
     }
 
+    // ------------------------------------------------------------------ how long it takes here
+
+    /** Seconds that every run needs to start, and seconds per minute of music for 4 stems at normal quality. */
+    record Speed(String device, double start, double perMinute) {
+        /** Seconds for a 4-minute song. */
+        double song(Kind k, Quality q) { return start + 4 * perMinute * effort(k, q); }
+    }
+
+    private static String device(Card c) { return gpu(c) ? c.name : "Processor " + System.getenv("PROCESSOR_IDENTIFIER") + " x" + Runtime.getRuntime().availableProcessors(); }
+    private static Path note(Card c) { return DIR.resolve(gpu(c) ? "speed-card.txt" : "speed-processor.txt"); }
+
+    /** What was measured on this hardware before, or null. Kept with the add-on, so sister apps share it. */
+    static Speed speed(Card c) {
+        if (!installed()) return null;
+        try {
+            List<String> l = Files.readAllLines(note(c));
+            return l.size() >= 3 && l.get(0).equals(device(c)) ? new Speed(l.get(0), Double.parseDouble(l.get(1)), Double.parseDouble(l.get(2))) : null;
+        } catch (IOException | NumberFormatException e) { return null; }
+    }
+
+    /** Times the real model on 18 seconds of noise; what the sound is makes no difference. The first round only warms up. */
+    static Speed measure(Card c, BooleanSupplier cancel) throws IOException, InterruptedException {
+        String dev = gpu(c) ? "cuda" : "cpu";
+        double[] t = new double[3];
+        Tools.run(List.of(python().toString(), "-c", "import time\na = time.time()\nimport torch, demucs.separate\nfrom demucs.pretrained import get_model\nfrom demucs.apply import apply_model\nb = time.time()\nget_model('htdemucs')\n"
+                + "c = time.time()\nm = get_model('htdemucs')\nm.eval()\nd = time.time()\nx = torch.randn(1, 2, 44100 * 18) * 0.1\n"
+                + "def go():\n    s = time.time()\n    apply_model(m, x, shifts=0, split=True, overlap=0.25, device='" + dev + "')\n    return time.time() - s\nw = go()\nn = min(go(), go())\nprint('SPEED', b - a + d - c + max(0, w - n), n)"),
+                env(), l -> { if (l.startsWith("SPEED ")) { String[] p = l.split(" "); t[0] = 1; t[1] = Double.parseDouble(p[1]); t[2] = Double.parseDouble(p[2]); } }, l -> { }, cancel);
+        if (t[0] == 0) throw new IOException("The speed couldn't be measured.");
+        // The model takes pieces of 7.8 seconds, each overlapping the last by a quarter: 4 of them here, and 10.3 in a minute of a long song.
+        Speed s = new Speed(device(c), t[1] + 1, t[2] / 4 * 10.3);
+        Files.write(note(c), List.of(s.device, String.valueOf(s.start), String.valueOf(s.perMinute)));
+        return s;
+    }
+
+    /** "45 seconds", "3 minutes", "1.5 hours": rounded, because it is only a guide. */
+    static String about(double sec) {
+        if (sec < 20) return Math.max(1, Math.round(sec)) + " seconds";
+        if (sec < 90) return Math.round(sec / 5) * 5 + " seconds";
+        if (sec < 600) { double m = Math.round(sec / 30) / 2.0; return (m == Math.rint(m) ? String.valueOf((int) m) : String.valueOf(m)) + " minutes"; }
+        if (sec < 5400) return Math.round(sec / 60) + " minutes";
+        double h = Math.round(sec / 1800) / 2.0;
+        return (h == Math.rint(h) ? String.valueOf((int) h) : String.valueOf(h)) + " hours";
+    }
+
     static Map<String, String> env() {
         Map<String, String> m = new HashMap<>(Map.of("UV_PYTHON_INSTALL_DIR", DIR.resolve("python").toString(), "UV_CACHE_DIR", DIR.resolve("cache").toString(),
                 "UV_PYTHON_PREFERENCE", "only-managed", "UV_NO_CONFIG", "1", "UV_NO_PROGRESS", "1", "UV_PYTHON_INSTALL_BIN", "0",
@@ -149,6 +194,8 @@ final class Stems {
             uv(cancel, uv, "cache", "clean");
             Tools.run(List.of(python, "-c", "import torch, demucs.separate; print(torch.cuda.is_available())"), env(), l -> { }, l -> { }, cancel);
             Files.writeString(ready(), "torch " + TORCH + "+" + kind + ", demucs " + DEMUCS + "\n");
+            status.accept("Stems · Measuring how fast this computer is…", -1.0);
+            try { measure(card(), cancel); } catch (IOException ignored) { /* only an estimate, and it can be measured later */ }
         } catch (IOException | InterruptedException e) {
             if (Files.isDirectory(old)) { Exporter.deleteTree(env); Files.move(old, env); Files.move(note, ready(), StandardCopyOption.REPLACE_EXISTING); }
             throw e;
@@ -193,6 +240,11 @@ final class Stems {
         @Override public String toString() { return label; }
     }
 
+    /** How much more work these options are than 4 stems at normal quality: more models, more rounds, and more overlap between pieces. */
+    static double effort(Kind k, Quality q) { return k.passes * q.shifts * (1 - Double.parseDouble(Quality.NORMAL.overlap)) / (1 - Double.parseDouble(q.overlap)); }
+    static final double LONG = 10; // from here on a processor needs hours
+    static final double LAPTOP = 71; // measured: seconds for 4 minutes of music with an effort of 1, on an 8-core Ryzen AI 7 350
+
     /** How one song is split, and which of the parts are kept. */
     record Recipe(Kind kind, List<String> parts, Quality quality, Format format) {
         static Recipe all(Kind k, Quality q, Format f) { return new Recipe(k, k.parts, q, f); }
@@ -201,7 +253,7 @@ final class Stems {
         List<String> files() { return parts.stream().map(p -> p + "." + format.ext).toList(); }
         String brief() {
             return (parts.size() == kind.parts.size() ? kind.brief : String.join(", ", parts) + (kind == Kind.BEST ? " (best)" : ""))
-                    + (quality == Quality.NORMAL ? "" : " · " + quality.label.replace(" quality", "")) + " · " + format.label;
+                    + (quality == Quality.NORMAL ? "" : " · " + (quality == Quality.MAX ? "Max" : quality.label.replace(" quality", ""))) + " · " + format.label;
         }
     }
 

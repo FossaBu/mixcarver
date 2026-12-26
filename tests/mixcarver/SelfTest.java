@@ -16,7 +16,23 @@ public final class SelfTest {
     }
     static String p(String t, double dur) { return show(Timestamps.parse(t, dur, "Ch")); }
 
+    static String names(javax.swing.JPopupMenu m) {
+        var s = new java.util.StringJoiner(" ");
+        for (var c : m.getComponents()) if (c instanceof javax.swing.JMenuItem i) s.add(i.getText().equals("Paste") ? "Paste" : i.getText() + ":" + i.isEnabled());
+        return s.toString();
+    }
+
     public static void main(String[] a) throws Exception {
+        long began = System.nanoTime();
+        var said = new ArrayList<String>();
+        Tools.run(List.of("cmd.exe", "/c", "echo hello& start /b ping -n 12 127.0.0.1 >&2"), said::add, () -> false);
+        eq("left-behind process", said + " " + ((System.nanoTime() - began) / 1e9 < 9), "[hello] true");
+        var words = new javax.swing.JTextField("some words");
+        eq("text menu", names(Ui.editMenu(words)), "Cut:false Copy:false Paste Select all:true");
+        words.selectAll();
+        eq("text menu, selected", names(Ui.editMenu(words)), "Cut:true Copy:true Paste Select all:true");
+        words.setEditable(false);
+        eq("text menu, fixed text", names(Ui.editMenu(words)), "Copy:true Select all:true");
         String want = "0|A|One;200|B|Two;3700|C|Three;";
         eq("time first", p("Tracklist:\n0:00 A - One\n3:20 B - Two\n1:01:40 C - Three\nThanks!", 4000), want);
         eq("numbered", p("01. [00:00] A - One\n02. [03:20] B – Two\n03. [1:01:40] C — Three", 4000), want);
@@ -63,6 +79,8 @@ public final class SelfTest {
 
     /** The file side of keeping stem versions apart, with empty stand-in files. */
     static void stems() throws Exception {
+        eq("rough times", Stems.about(8.6) + "|" + Stems.about(43) + "|" + Stems.about(152) + "|" + Stems.about(1065) + "|" + Stems.about(6900), "9 seconds|45 seconds|2.5 minutes|18 minutes|2 hours");
+        eq("effort", Math.round(Stems.effort(Stems.Kind.FOUR, Stems.Quality.NORMAL)) + " " + Math.round(Stems.effort(Stems.Kind.FOUR, Stems.Quality.MAX)) + " " + Math.round(Stems.effort(Stems.Kind.BEST, Stems.Quality.MAX)), "1 15 60");
         var K = Stems.Kind.VOCALS; var F = Stems.Format.FLAC; var N = Stems.Quality.NORMAL; var M = Stems.Quality.MAX;
         java.nio.file.Path root = java.nio.file.Files.createTempDirectory("mixcarver-test-"), song = root.resolve("A.m4a"), dir = Stems.folder(song);
         try {
@@ -114,6 +132,7 @@ public final class SelfTest {
         var wide = new java.awt.image.BufferedImage(1600, 900, 1);
         var cover = new Ui.Sharp(500, n -> Pictures.fit(wide, n)).getResolutionVariant(750, 422);
         eq("wide picture", cover.getWidth(null) + "x" + cover.getHeight(null), "750x422");
+        eq("stem text, longest", Stems.Recipe.all(Stems.Kind.FOUR, Stems.Quality.MAX, Stems.Format.FLAC).brief(), "4 stems · Max · FLAC");
         eq("stem text", six.brief() + "|" + four.brief(), "Drums, Bass · High · WAV 24-bit|4 stems · FLAC");
         var js = new ArrayList<Stems.Job>();
         for (int i = 0; i < 12; i++) js.add(new Stems.Job(java.nio.file.Path.of(i + ".mp3"), i == 1 ? six : i == 2 ? vox : four));

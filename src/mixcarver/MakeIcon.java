@@ -24,6 +24,11 @@ public final class MakeIcon {
         try (OutputStream o = Files.newOutputStream(out.resolve("Mixcarver.ico"))) { o.write(head.array()); body.writeTo(o); }
         picture(110, 110, 90, out.resolve("wizard-small.bmp"));
         picture(410, 797, 260, out.resolve("wizard-large.bmp"));
+        for (String look : new String[]{"look-light", "look-dark"}) { // examples of the two themes; Setup only shows bitmaps
+            BufferedImage p = ImageIO.read(new File("installer", look + ".png")), b = new BufferedImage(p.getWidth(), p.getHeight(), BufferedImage.TYPE_INT_RGB);
+            b.createGraphics().drawImage(p, 0, 0, null);
+            ImageIO.write(b, "bmp", out.resolve(look + ".bmp").toFile());
+        }
     }
 
     private static void picture(int w, int h, int icon, Path file) throws IOException {

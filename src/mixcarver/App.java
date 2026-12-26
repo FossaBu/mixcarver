@@ -56,12 +56,13 @@ public final class App extends Ui implements StemsBar.Host {
 
     public static void main(String[] args) {
         System.setProperty("awt.useSystemAAFontSettings", "on");
-        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); } catch (Exception ignored) { }
+        Theme.start();
         SwingUtilities.invokeLater(() -> new App().start(Arrays.stream(args).map(Paths::get).toList()));
     }
 
     void start(List<Path> in) {
         ToolTipManager.sharedInstance().setDismissDelay(60000);
+        editMenus();
         frame = new JFrame("Mixcarver");
         frame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         frame.setIconImages(List.of(icon(64), icon(32), icon(16)));
@@ -141,7 +142,7 @@ public final class App extends Ui implements StemsBar.Host {
 
     JComponent header() {
         JPanel h = new JPanel(new BorderLayout(16, 0));
-        h.setBackground(Color.WHITE);
+        h.setBackground(CARD);
         h.setBorder(new EmptyBorder(12, 20, 12, 20));
         h.add(new JLabel(new ImageIcon(new Sharp(56, Ui::icon))), BorderLayout.WEST);
         JLabel t = new JLabel("Mixcarver");
@@ -155,7 +156,7 @@ public final class App extends Ui implements StemsBar.Host {
         engineBtn = small("Get ffmpeg", e -> installEngine());
         JPanel right = new JPanel(new GridBagLayout());
         right.setOpaque(false);
-        right.add(engineBtn);
+        right.add(row(Theme.button(), engineBtn));
         h.add(right, BorderLayout.EAST);
         JPanel all = new JPanel(new BorderLayout());
         all.add(h, BorderLayout.CENTER); all.add(new Stripes(), BorderLayout.SOUTH);
@@ -431,7 +432,7 @@ public final class App extends Ui implements StemsBar.Host {
 
     /** Reads tags and timestamps in the background, a few files at a time. */
     void read(List<Item> items) {
-        if (!Tools.missing().isEmpty()) { if (!items.isEmpty()) itemStatus.setText("Press \"Get ffmpeg\" (top right) to read these files."); return; }
+        if (!Tools.missing().isEmpty()) { if (!items.isEmpty()) { itemStatus.setText("Press \"Get ffmpeg\" (top right) to read these files."); if (!busy) installEngine(); } return; }
         for (Item it : items) {
             pool.submit(() -> {
                 try { Media.read(it, () -> false); } catch (Exception ex) { it.error = String.valueOf(ex.getMessage()); }

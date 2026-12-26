@@ -70,7 +70,7 @@ class Grid extends JTable {
     /** The rows a click on this row is about: all the selected ones if it is one of several, or else just itself. */
     int[] about(int row) { return isRowSelected(row) && getSelectedRowCount() > 1 ? getSelectedRows() : new int[]{row}; }
 
-    static Color back(JTable t, boolean sel, int r) { return sel ? Ui.SELECT : t instanceof Grid g && g.hoverRow == r ? Ui.HOVER : Color.WHITE; }
+    static Color back(JTable t, boolean sel, int r) { return sel ? Ui.SELECT : t instanceof Grid g && g.hoverRow == r ? Ui.HOVER : Ui.CARD; }
 
     // ------------------------------------------------------------------ cells
 
@@ -117,10 +117,10 @@ class Grid extends JTable {
                 g.setFont(Ui.font(chip.on ? Font.BOLD : Font.PLAIN, 12));
                 FontMetrics f = g.getFontMetrics();
                 int max = getWidth() - 12, w = Math.min(max, f.stringWidth(chip.text) + 24), h = 26, y = (getHeight() - h) / 2;
-                g.setColor(chip.on ? hot ? new Color(0x45, 0xD8, 0xC0) : Ui.MINT : hot ? Ui.SELECT : Color.WHITE);
+                g.setColor(chip.on ? hot ? new Color(0x45, 0xD8, 0xC0) : Ui.MINT : hot ? Ui.SELECT : Ui.CARD);
                 g.fillRoundRect(6, y, w, h, h, h);
-                if (!chip.on) { g.setColor(hot ? Ui.NAVY : new Color(0xB9, 0xB9, 0xC6)); g.drawRoundRect(6, y, w - 1, h - 1, h, h); }
-                g.setColor(chip.on || hot ? Ui.NAVY : Ui.MUTED);
+                if (!chip.on) { g.setColor(hot ? Ui.NAVY : new Theme.Shade(0xB9B9C6, 0x55586A)); g.drawRoundRect(6, y, w - 1, h - 1, h, h); }
+                g.setColor(chip.on ? Ui.ON_MINT : hot ? Ui.NAVY : Ui.MUTED);
                 String s = chip.text;
                 while (s.length() > 1 && f.stringWidth(s) > w - 22) s = s.substring(0, s.length() - (s.endsWith("…") ? 2 : 1)) + "…";
                 g.drawString(s, 6 + 12, y + (h - f.getHeight()) / 2 + f.getAscent());
