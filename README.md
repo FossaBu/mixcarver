@@ -102,7 +102,7 @@ Types:
 **Quality** splits each song several times at slightly different offsets and averages the results: High does 3 rounds, Maximum 10. It takes longer and the improvement is subtle, so if a stem sounds wrong, try *4 stems, best* first. Without an NVIDIA card, the app warns you before using Maximum.
 
 If a song already has stems made with a different quality or model, the app asks what to do:
-- *Keep both* puts each version in its own folder, such as `Stems\<song>\Maximum quality\`. That song then always uses folders, and you are not asked again.
+- *Keep both* puts each version in its own folder, such as `Stems\Maximum quality\`. That song then always uses these folders, and you are not asked again.
 - *Replace* overwrites the old files.
 - *Skip* leaves the existing stems alone.
 
@@ -115,7 +115,7 @@ The Demucs code is MIT licensed, but its makers say the licence of the trained m
 ## Output
 - Songs: `<Save to>\Artist - Title.mp3`, with the track number first if the file has one.
 - Mixes: a folder of their own, one file per track, with an `.m3u8` playlist. *Also save the uncut mix* adds the whole file with chapters and a `.cue`, and puts the tracks in `Tracks\`.
-- Stems: `Stems\<song>\` next to the song. `stems.txt` there records the settings used.
+- Stems: a `Stems` folder next to the song. Each file is named after its song: `01 - Artist - Title (Vocals).flac`. An album's stems are all in one folder. Tick **Folder per song** to give each song its own. `stems.txt` there records the settings used. Stems from older versions are renamed the next time you save those songs with stems on.
 
 *Skip files already saved* leaves finished files and stems alone, except for songs you have edited since.
 

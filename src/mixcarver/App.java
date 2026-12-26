@@ -687,7 +687,7 @@ public final class App extends Ui implements StemsBar.Host {
             }
             for (Item it : alone) split.add(new Stems.Job(it.file, it.stems.recipe));
             int n = go != 0 || cancel ? 0 : stems.run(split, o.skip);
-            open[0] = work.isEmpty() ? Stems.folder(alone.get(0).file).getParent() : ok == 0 ? null : work.size() == 1 ? o.last : o.outDir;
+            open[0] = work.isEmpty() ? alone.get(0).file.resolveSibling("Stems") : ok == 0 ? null : work.size() == 1 ? o.last : o.outDir;
             String m = o.written > 0 ? "Saved " + o.written + (o.written == 1 ? " file" : " files") : "";
             if (n > 0) m += (m.isEmpty() ? "Split " : " and split ") + n + (n == 1 ? " song" : " songs") + " into stems";
             m = m.isEmpty() ? bad > 0 || n < 0 ? "Nothing was saved." : "Nothing new to do: everything was already saved." : m + ".";

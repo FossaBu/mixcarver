@@ -31,6 +31,7 @@ final class StemsBar extends JPanel {
     private final JComboBox<Kind> kind;
     private final JComboBox<Quality> quality;
     private final JComboBox<Stems.Format> format;
+    private final JCheckBox apart = Ui.check("Folder per song", false);
     private final JPanel parts = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
     private List<Pick> picks = List.of();
     private boolean filling;
@@ -53,6 +54,10 @@ final class StemsBar extends JPanel {
         on.addActionListener(e -> { if (filling) return; set(picks, on.isSelected()); host.stemsChanged(); if (on.isSelected()) later(false); });
         kind.addActionListener(e -> { if (filling) return; fill(((Kind) kind.getSelectedItem()).parts); changed(); later(false); });
         quality.addActionListener(e -> { if (filling) return; changed(); later(true); }); format.addActionListener(e -> changed());
+        apart.setFont(Ui.font(Font.PLAIN, 12));
+        apart.setSelected(Stems.perSong = prefs.getBoolean("stemFolders", false));
+        apart.setToolTipText("<html>Off: all stems go into one folder called Stems, so an album stays together.<br>On: each song gets a folder of its own in there.</html>");
+        apart.addActionListener(e -> { Stems.perSong = apart.isSelected(); save(); });
         parts.setOpaque(false);
         fill(((Kind) kind.getSelectedItem()).parts);
 
@@ -68,7 +73,7 @@ final class StemsBar extends JPanel {
         add(Ui.row(kind, quality, Ui.muted("as"), format, Box.createHorizontalStrut(10), time, Box.createHorizontalGlue()), c);
         JPanel keep = new JPanel(new BorderLayout());
         keep.setOpaque(false);
-        keep.add(Ui.muted("Keep"), BorderLayout.WEST); keep.add(parts, BorderLayout.CENTER);
+        keep.add(Ui.muted("Keep"), BorderLayout.WEST); keep.add(parts, BorderLayout.CENTER); keep.add(apart, BorderLayout.EAST);
         add(keep, c);
         show(List.of(), 0);
         new Thread(this::look, "hardware").start();
@@ -155,6 +160,7 @@ final class StemsBar extends JPanel {
     }
 
     void save() {
+        prefs.putBoolean("stemFolders", apart.isSelected());
         prefs.put("stems", ((Kind) kind.getSelectedItem()).name());
         prefs.put("stemQuality", ((Quality) quality.getSelectedItem()).name());
         prefs.put("stemFormat", ((Stems.Format) format.getSelectedItem()).name());

@@ -82,30 +82,52 @@ public final class SelfTest {
         eq("rough times", Stems.about(8.6) + "|" + Stems.about(43) + "|" + Stems.about(152) + "|" + Stems.about(1065) + "|" + Stems.about(6900), "9 seconds|45 seconds|2.5 minutes|18 minutes|2 hours");
         eq("effort", Math.round(Stems.effort(Stems.Kind.FOUR, Stems.Quality.NORMAL)) + " " + Math.round(Stems.effort(Stems.Kind.FOUR, Stems.Quality.MAX)) + " " + Math.round(Stems.effort(Stems.Kind.BEST, Stems.Quality.MAX)), "1 15 60");
         var K = Stems.Kind.VOCALS; var F = Stems.Format.FLAC; var N = Stems.Quality.NORMAL; var M = Stems.Quality.MAX;
-        java.nio.file.Path root = java.nio.file.Files.createTempDirectory("mixcarver-test-"), song = root.resolve("A.m4a"), dir = Stems.folder(song);
-        try {
-            java.nio.file.Files.createFile(song);
-            eq("no stems, no clash", Stems.clash(new Stems.Job(song, Stems.Recipe.all(K, M, F))), null);
-            java.nio.file.Files.createDirectories(dir);
-            for (String f : List.of("Vocals.flac", "Instrumental.flac", "Vocals.wav", "my notes.txt")) java.nio.file.Files.writeString(dir.resolve(f), "old " + f);
-            java.nio.file.Files.writeString(dir.resolve("stems.txt"), "Vocals.flac = htdemucs HIGH\nInstrumental.flac = htdemucs HIGH\n");
-            eq("clash", Stems.clash(new Stems.Job(song, Stems.Recipe.all(K, M, F))), "htdemucs HIGH");
-            eq("same settings", Stems.clash(new Stems.Job(song, Stems.Recipe.all(K, Stems.Quality.HIGH, F))), null);
-            eq("done", Stems.done(new Stems.Job(song, Stems.Recipe.all(K, Stems.Quality.HIGH, F))), true);
-            eq("not done", Stems.done(new Stems.Job(song, Stems.Recipe.all(K, M, F))), false);
-            eq("other format is no clash", Stems.clash(new Stems.Job(song, Stems.Recipe.all(K, M, Stems.Format.MP3))), null);
-            eq("other model clashes", Stems.clash(new Stems.Job(song, Stems.Recipe.all(Stems.Kind.BEST, Stems.Quality.HIGH, F))), "htdemucs HIGH");
-            eq("not separated yet", Stems.target(song, Stems.Recipe.all(K, M, F)), dir);
-            Stems.separate(dir);
-            eq("moved", java.nio.file.Files.readString(dir.resolve("High quality/Vocals.flac")), "old Vocals.flac");
-            eq("no note means normal", java.nio.file.Files.exists(dir.resolve("Normal quality/Vocals.wav")), true);
-            eq("other files stay", java.nio.file.Files.exists(dir.resolve("my notes.txt")), true);
-            eq("own folder", Stems.target(song, Stems.Recipe.all(K, M, F)), dir.resolve("Maximum quality"));
-            eq("best folder", Stems.target(song, Stems.Recipe.all(Stems.Kind.BEST, M, F)), dir.resolve("Best model, Maximum quality"));
-            eq("no more questions", Stems.clash(new Stems.Job(song, Stems.Recipe.all(K, M, F))), null);
-            eq("still done", Stems.done(new Stems.Job(song, Stems.Recipe.all(K, Stems.Quality.HIGH, F))), true);
-            eq("new still to do", Stems.done(new Stems.Job(song, Stems.Recipe.all(K, M, F))), false);
-        } finally { Exporter.deleteTree(root); }
+        boolean was = Stems.perSong;
+        try { for (boolean own : new boolean[]{false, true}) {
+            Stems.perSong = own;
+            java.nio.file.Path root = java.nio.file.Files.createTempDirectory("mixcarver-test-"), song = root.resolve("01 - A = B (Live).m4a"), all = root.resolve("Stems");
+            java.nio.file.Path old = all.resolve("01 - A = B (Live)"), dir = own ? old : all;
+            String a = "01 - A = B (Live) (Vocals).flac";
+            try {
+                java.nio.file.Files.createFile(song);
+                Stems.Job max = new Stems.Job(song, Stems.Recipe.all(K, M, F)), high = new Stems.Job(song, Stems.Recipe.all(K, Stems.Quality.HIGH, F));
+                eq("names", String.join("|", max.files()), a + "|01 - A = B (Live) (Instrumental).flac");
+                eq("no stems, no clash", Stems.clash(max), null); eq("nothing to rename", Stems.adopt(max), false);
+                java.nio.file.Files.createDirectories(old);
+                for (String f : List.of("Vocals.flac", "Instrumental.flac", "Vocals.wav", "my notes.txt")) java.nio.file.Files.writeString(old.resolve(f), "old " + f);
+                java.nio.file.Files.writeString(old.resolve("stems.txt"), "Vocals.flac = htdemucs HIGH\nInstrumental.flac = htdemucs HIGH\n");
+                eq("renamed", Stems.adopt(max), true); eq("once", Stems.adopt(max), false);
+                eq("same content", java.nio.file.Files.readString(dir.resolve(a)), "old Vocals.flac");
+                eq("old names gone", java.nio.file.Files.exists(old.resolve("Vocals.flac")), false);
+                eq("own files stay", java.nio.file.Files.exists(old.resolve("my notes.txt")), true);
+                eq("clash", Stems.clash(max), "htdemucs HIGH"); eq("same settings", Stems.clash(high), null);
+                eq("done", Stems.done(high), true); eq("not done", Stems.done(max), false);
+                eq("other format is no clash", Stems.clash(new Stems.Job(song, Stems.Recipe.all(K, M, Stems.Format.MP3))), null);
+                eq("other model clashes", Stems.clash(new Stems.Job(song, Stems.Recipe.all(Stems.Kind.BEST, Stems.Quality.HIGH, F))), "htdemucs HIGH");
+                eq("not separated yet", Stems.target(max), dir);
+                java.nio.file.Path other = root.resolve("02 - C.m4a");
+                java.nio.file.Files.createFile(other);
+                Stems.Job next = new Stems.Job(other, max.recipe());
+                java.nio.file.Files.createDirectories(next.home());
+                java.nio.file.Files.writeString(next.home().resolve("02 - C (Vocals).flac"), "c");
+                Stems.separate(max);
+                eq("moved", java.nio.file.Files.readString(dir.resolve("High quality").resolve(a)), "old Vocals.flac");
+                eq("no note means normal", java.nio.file.Files.exists(dir.resolve("Normal quality/01 - A = B (Live) (Vocals).wav")), true);
+                eq("own folder", Stems.target(max), dir.resolve("Maximum quality"));
+                eq("best folder", Stems.target(new Stems.Job(song, Stems.Recipe.all(Stems.Kind.BEST, M, F))), dir.resolve("Best model, Maximum quality"));
+                eq("no more questions", Stems.clash(max), null); eq("still done", Stems.done(high), true); eq("new still to do", Stems.done(max), false);
+                eq("other songs stay together", Stems.target(next), next.home()); eq("and in place", java.nio.file.Files.exists(next.home().resolve("02 - C (Vocals).flac")), true);
+                // The folder option changes: everything follows, versions included, and goes back again.
+                Stems.Job flip = new Stems.Job(song, high.recipe(), !own);
+                eq("follows the option", Stems.adopt(flip), true); eq("done there too", Stems.done(flip), true); eq("not here", Stems.done(high), false);
+                eq("and back", Stems.adopt(high), true); eq("done again", Stems.done(high), true);
+                // Never over a file that is already there.
+                java.nio.file.Files.createDirectories(old.resolve("High quality"));
+                java.nio.file.Files.writeString(old.resolve("High quality/Vocals.flac"), "second");
+                Stems.adopt(high);
+                eq("nothing overwritten", java.nio.file.Files.readString(dir.resolve("High quality").resolve(a)) + "|" + java.nio.file.Files.readString(old.resolve("High quality/Vocals.flac")), "old Vocals.flac|second");
+            } finally { Exporter.deleteTree(root); }
+        } } finally { Stems.perSong = was; }
     }
 
     static void files() {

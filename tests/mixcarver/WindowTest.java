@@ -179,7 +179,7 @@ public final class WindowTest {
         until("question", 30, () -> dialog() != null);
         ui(() -> button(dialog(), "Keep both").doClick());
         finish("Split 1 song into stems."); close();
-        check("keep both", tree(out.resolve("saved/Stems")).contains("High quality/Vocals.flac"), true);
+        check("keep both", tree(out.resolve("saved/Stems")).contains("High quality/02 - X - One (Vocals).flac"), true);
 
         // hardware window
         SwingUtilities.invokeLater(() -> ((JButton) ((Container) app.stems.getComponent(0)).getComponent(2)).doClick());
