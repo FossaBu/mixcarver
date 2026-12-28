@@ -31,7 +31,7 @@ final class StemsBar extends JPanel {
     private final JComboBox<Kind> kind;
     private final JComboBox<Quality> quality;
     private final JComboBox<Stems.Format> format;
-    private final JCheckBox apart = Ui.check("Folder per song", false);
+    private final JComboBox<Stems.Folders> folders;
     private final JPanel parts = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
     private List<Pick> picks = List.of();
     private boolean filling;
@@ -47,6 +47,7 @@ final class StemsBar extends JPanel {
         kind = combo(Kind.values(), prefs.get("stems", "FOUR"));
         quality = combo(Quality.values(), prefs.get("stemQuality", ""));
         format = combo(Stems.Format.values(), prefs.get("stemFormat", ""));
+        folders = combo(Stems.Folders.values(), prefs.get("stemLayout", prefs.getBoolean("stemFolders", false) ? "SONG" : "ONE")); // stemFolders: the tick box of earlier versions
         if (System.getProperty("stems.device") == null) Stems.processorOnly = prefs.getBoolean("processorOnly", false);
         quality.setToolTipText("Splits each song several times and averages the results: High 3 times, Maximum 10. Slower, and a subtle improvement");
         engine.setToolTipText("What splits the songs. Click to check your hardware again or change it");
@@ -54,10 +55,11 @@ final class StemsBar extends JPanel {
         on.addActionListener(e -> { if (filling) return; set(picks, on.isSelected()); host.stemsChanged(); if (on.isSelected()) later(false); });
         kind.addActionListener(e -> { if (filling) return; fill(((Kind) kind.getSelectedItem()).parts); changed(); later(false); });
         quality.addActionListener(e -> { if (filling) return; changed(); later(true); }); format.addActionListener(e -> changed());
-        apart.setFont(Ui.font(Font.PLAIN, 12));
-        apart.setSelected(Stems.perSong = prefs.getBoolean("stemFolders", false));
-        apart.setToolTipText("<html>Off: all stems go into one folder called Stems, so an album stays together.<br>On: each song gets a folder of its own in there.</html>");
-        apart.addActionListener(e -> { Stems.perSong = apart.isSelected(); save(); });
+        folders.setMaximumSize(new Dimension(130, 28));
+        Stems.folders = (Stems.Folders) folders.getSelectedItem();
+        folders.setToolTipText("<html>How stems are arranged in the Stems folder.<br><b>One folder:</b> all together, so an album stays in one place.<br><b>Folder per song:</b> each song gets its own."
+                + "<br><b>Folder per stem:</b> all vocals in one, all instrumentals in another, such as \"Album - Artist (Vocals)\".</html>");
+        folders.addActionListener(e -> { Stems.folders = (Stems.Folders) folders.getSelectedItem(); save(); });
         parts.setOpaque(false);
         fill(((Kind) kind.getSelectedItem()).parts);
 
@@ -73,7 +75,7 @@ final class StemsBar extends JPanel {
         add(Ui.row(kind, quality, Ui.muted("as"), format, Box.createHorizontalStrut(10), time, Box.createHorizontalGlue()), c);
         JPanel keep = new JPanel(new BorderLayout());
         keep.setOpaque(false);
-        keep.add(Ui.muted("Keep"), BorderLayout.WEST); keep.add(parts, BorderLayout.CENTER); keep.add(apart, BorderLayout.EAST);
+        keep.add(Ui.muted("Keep"), BorderLayout.WEST); keep.add(parts, BorderLayout.CENTER); keep.add(folders, BorderLayout.EAST);
         add(keep, c);
         show(List.of(), 0);
         new Thread(this::look, "hardware").start();
@@ -160,7 +162,7 @@ final class StemsBar extends JPanel {
     }
 
     void save() {
-        prefs.putBoolean("stemFolders", apart.isSelected());
+        prefs.put("stemLayout", ((Stems.Folders) folders.getSelectedItem()).name());
         prefs.put("stems", ((Kind) kind.getSelectedItem()).name());
         prefs.put("stemQuality", ((Quality) quality.getSelectedItem()).name());
         prefs.put("stemFormat", ((Stems.Format) format.getSelectedItem()).name());

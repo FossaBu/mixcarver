@@ -116,7 +116,7 @@ The Demucs code is MIT licensed, but its makers say the licence of the trained m
 ## Output
 - Songs: `<Save to>\Artist - Title.mp3`, with the track number first if the file has one.
 - Mixes: a folder of their own, one file per track, with an `.m3u8` playlist. *Also save the uncut mix* adds the whole file with chapters and a `.cue`, and puts the tracks in `Tracks\`.
-- Stems: a `Stems` folder next to the song. Each file is named after its song: `01 - Artist - Title (Vocals).flac`. An album's stems are all in one folder. Tick **Folder per song** to give each song its own. `stems.txt` there records the settings used. Stems from older versions are renamed the next time you save those songs with stems on.
+- Stems: a `Stems` folder next to the song. Each file is named after its song: `01 - Artist - Title (Vocals).flac`. An album's stems are all in one folder. Choose *Folder per song* to give each song its own, or *Folder per stem* to sort them into folders such as `Album - Artist (Vocals)` and `Album - Artist (Instrumental)`. Changing this moves the stems you already have the next time you save those songs. `stems.txt` there records the settings used. Stems from older versions are renamed then too.
 
 *Skip files already saved* leaves finished files and stems alone, except for songs you have edited since.
 

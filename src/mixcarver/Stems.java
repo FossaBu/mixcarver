@@ -262,22 +262,33 @@ final class Stems {
         Recipe recipe;
     }
 
-    /** Whether each song gets a folder of its own inside Stems. Otherwise all stems next to each other, so an album stays together. */
-    static volatile boolean perSong;
+    /** How stems are arranged inside the Stems folder. */
+    enum Folders {
+        ONE("One folder"), SONG("Folder per song"), STEM("Folder per stem");
+        final String label;
+        Folders(String l) { label = l; }
+        @Override public String toString() { return label; }
+    }
+    static volatile Folders folders = Folders.ONE;
 
-    /** A song to split. Its stems are named after it: "01 - Artist - Title (Vocals).flac". */
-    record Job(Path song, Recipe recipe, boolean perSong) {
-        Job(Path song, Recipe recipe) { this(song, recipe, Stems.perSong); }
+    /** A song to split. Its stems are named after it: "01 - Artist - Title (Vocals).flac". album names the folders for each stem. */
+    record Job(Path song, Recipe recipe, Folders folders, String album) {
+        Job(Path song, Recipe recipe) { this(song, recipe, Stems.folders, ""); }
 
         String name() {
             String f = song.getFileName().toString();
             return Exporter.safe(f.contains(".") ? f.substring(0, f.lastIndexOf('.')) : f, 140);
         }
         String file(String part) { return name() + " (" + part + ")." + recipe.format.ext; }
-        List<String> files() { return recipe.parts.stream().map(this::file).toList(); }
-        private Path root() { return song.resolveSibling("Stems"); }
-        /** Shortened, because the song's name is in the path twice and Windows has a limit. */
-        Path home() { return perSong ? root().resolve(Exporter.safe(name(), 80)) : root(); }
+        Path root() { return song.resolveSibling("Stems"); }
+        /** Where this part goes. A song's own folder is shortened, because its name is in the path twice and Windows has a limit. */
+        Path home(String part) {
+            return switch (folders) {
+                case ONE -> root();
+                case SONG -> root().resolve(Exporter.safe(name(), 80));
+                case STEM -> root().resolve(album.isBlank() ? part : Exporter.safe(album, 100) + " (" + part + ")");
+            };
+        }
     }
 
     // ------------------------------------------------------------------ existing stems
@@ -314,35 +325,32 @@ final class Stems {
     /** The folders for versions that are kept apart, such as "Maximum quality". */
     private static final List<String> VERSIONS = Arrays.stream(Kind.values()).flatMap(k -> Arrays.stream(Quality.values()).map(q -> describe(k.model + " " + q.name()))).distinct().toList();
 
-    /** Every name a stem of this song can have. */
-    private static List<String> names(Job j) { return NAMES.stream().flatMap(p -> Arrays.stream(Format.values()).map(f -> j.name() + " (" + p + ")." + f.ext)).toList(); }
+    /** Every name this stem of the song can have. */
+    private static List<String> names(Job j, String part) { return Arrays.stream(Format.values()).map(f -> j.name() + " (" + part + ")." + f.ext).toList(); }
+
+    private static boolean holds(Path dir, Job j, String part) { return Files.isDirectory(dir) && names(j, part).stream().anyMatch(f -> Files.isRegularFile(dir.resolve(f))); }
 
     /** True once the user chose to keep versions apart for this song. */
-    private static boolean separated(Job j) {
-        for (String v : VERSIONS) {
-            Path dir = j.home().resolve(v);
-            if (Files.isDirectory(dir) && names(j).stream().anyMatch(f -> Files.exists(dir.resolve(f)))) return true;
-        }
-        return false;
-    }
+    private static boolean separated(Job j) { return NAMES.stream().anyMatch(p -> VERSIONS.stream().anyMatch(v -> holds(j.home(p).resolve(v), j, p))); }
 
-    /** Where these stems belong: with the others, or in a folder for their quality. */
-    static Path target(Job j) { return separated(j) ? j.home().resolve(describe(j.recipe.made())) : j.home(); }
+    /** Where this stem belongs: in its folder, or in one for its quality in there. */
+    static Path target(Job j, String part) { return separated(j) ? j.home(part).resolve(describe(j.recipe.made())) : j.home(part); }
 
     /** True if these exact stems exist, are newer than the song, and were made with the same settings. */
     static boolean done(Job j) {
-        Path dir = target(j);
-        Map<String, String> notes = notes(dir);
-        return j.files().stream().allMatch(f -> fresh(dir.resolve(f), j.song) && notes.getOrDefault(f, UNKNOWN).equals(j.recipe.made()));
+        for (String p : j.recipe.parts) {
+            Path dir = target(j, p);
+            if (!fresh(dir.resolve(j.file(p)), j.song) || !notes(dir).getOrDefault(j.file(p), UNKNOWN).equals(j.recipe.made())) return false;
+        }
+        return true;
     }
 
     /** The settings of an existing stem that splitting would overwrite with a different version, or null. */
     static String clash(Job j) {
-        Path dir = target(j);
-        Map<String, String> notes = notes(dir);
-        for (String f : j.files()) {
-            String old = notes.getOrDefault(f, UNKNOWN);
-            if (Files.exists(dir.resolve(f)) && !old.equals(j.recipe.made())) return old;
+        for (String p : j.recipe.parts) {
+            Path dir = target(j, p);
+            String old = notes(dir).getOrDefault(j.file(p), UNKNOWN);
+            if (Files.exists(dir.resolve(j.file(p))) && !old.equals(j.recipe.made())) return old;
         }
         return null;
     }
@@ -358,11 +366,17 @@ final class Stems {
         writeNotes(to.getParent(), now);
     }
 
-    /** Moves the stems of a song that lie together into folders named after the settings that made them. */
+    /** Moves the stems of a song into folders named after the settings that made them. */
     static void separate(Job j) throws IOException {
-        Path dir = j.home();
-        Map<String, String> notes = notes(dir);
-        for (String f : names(j)) if (Files.isRegularFile(dir.resolve(f))) move(dir.resolve(f), dir.resolve(describe(notes.getOrDefault(f, UNKNOWN))).resolve(f));
+        for (String p : NAMES) {
+            Path dir = j.home(p);
+            Map<String, String> notes = notes(dir);
+            for (String f : names(j, p)) if (Files.isRegularFile(dir.resolve(f))) move(dir.resolve(f), dir.resolve(describe(notes.getOrDefault(f, UNKNOWN))).resolve(f));
+        }
+    }
+
+    private static List<Path> dirs(Path root) {
+        try (var st = Files.list(root)) { return st.filter(Files::isDirectory).toList(); } catch (IOException e) { return List.of(); }
     }
 
     /**
@@ -372,15 +386,17 @@ final class Stems {
     static boolean adopt(Job j) throws IOException {
         boolean any = false;
         Path root = j.root(), first = root.resolve(j.name());
-        for (Path from : new LinkedHashSet<>(List.of(first, root.resolve(Exporter.safe(j.name(), 80)), root))) {
-            List<String> dirs = new ArrayList<>(VERSIONS);
-            dirs.add("");
-            for (String v : dirs) {
-                Path dir = from.resolve(v), to = j.home().resolve(v);
+        List<Path> all = dirs(root);
+        for (String p : NAMES) {
+            Set<Path> from = new LinkedHashSet<>(List.of(first, root.resolve(Exporter.safe(j.name(), 80)), root, root.resolve(p)));
+            for (Path d : all) if (d.getFileName().toString().endsWith(" (" + p + ")")) from.add(d);
+            for (Path src : from) for (int i = 0; i <= VERSIONS.size(); i++) {
+                String v = i < VERSIONS.size() ? VERSIONS.get(i) : "";
+                Path dir = src.resolve(v), to = j.home(p).resolve(v);
                 if (!Files.isDirectory(dir)) continue;
-                for (String p : NAMES) for (Format f : Format.values()) {
+                for (Format f : Format.values()) {
                     String name = j.name() + " (" + p + ")." + f.ext;
-                    for (String old : from.equals(first) ? List.of(name, p + "." + f.ext) : List.of(name)) {
+                    for (String old : src.equals(first) ? List.of(name, p + "." + f.ext) : List.of(name)) {
                         if (!Files.isRegularFile(dir.resolve(old)) || Files.exists(to.resolve(name))) continue;
                         move(dir.resolve(old), to.resolve(name));
                         any = true;
@@ -390,6 +406,91 @@ final class Stems {
             }
         }
         return any;
+    }
+
+    // ------------------------------------------------------------------ a folder for each stem
+
+    /** The album in the name of the folder that already has stems of this song, or null. */
+    private static String placed(Job j) {
+        for (Path d : dirs(j.root())) for (String p : NAMES) {
+            String n = d.getFileName().toString();
+            if (!n.equals(p) && (!n.endsWith(" (" + p + ")") || n.equals(Exporter.safe(j.name(), 80)))) continue;
+            if (holds(d, j, p) || VERSIONS.stream().anyMatch(v -> holds(d.resolve(v), j, p))) return n.equals(p) ? "" : n.substring(0, n.length() - p.length() - 3);
+        }
+        return null;
+    }
+
+    private static String plain(String album) { return album == null ? "" : Exporter.safe(album.replaceFirst("^Album - ", ""), 60).replaceFirst("^untitled$", ""); }
+
+    private static <T> T most(Collection<T> all) {
+        Map<T, Integer> n = new LinkedHashMap<>();
+        for (T t : all) n.merge(t, 1, Integer::sum);
+        return n.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
+    }
+
+    /** "Album - Artist". The artist is the album's own, or the one on most of its songs, with or without guests. */
+    static String title(String album, List<Map<String, String>> tags, List<Path> existing) {
+        for (Path d : existing) for (String p : NAMES) { // songs saved later go where the rest of the album is
+            String n = d.getFileName().toString(), end = " (" + p + ")";
+            if (n.endsWith(end) && (n.equals(album + end) || n.startsWith(album + " - "))) return n.substring(0, n.length() - end.length());
+        }
+        String artist = most(tags.stream().map(t -> t.getOrDefault("album_artist", "")).toList());
+        if (artist == null || artist.isBlank()) {
+            List<String> all = tags.stream().map(t -> t.getOrDefault("artist", "")).filter(s -> !s.isBlank()).toList();
+            artist = "";
+            long best = tags.size() / 2;
+            for (String a : new LinkedHashSet<>(all)) {
+                long n = all.stream().filter(x -> x.equals(a) || x.matches("(?is)" + java.util.regex.Pattern.quote(a) + "\\s*([,;/&]|feat|ft|with|x ).*")).count();
+                if (n > best) { best = n; artist = a; }
+            }
+        }
+        artist = Exporter.safe(artist, 40);
+        return artist.equals("untitled") || artist.startsWith("RTRFM 92.1") || album.toLowerCase(Locale.ROOT).contains(artist.toLowerCase(Locale.ROOT)) ? album : album + " - " + artist;
+    }
+
+    /** Names the folders for songs saved next to each other: by album where that is what they are, or else after the folder they are in. */
+    static List<String> albums(Path dir, List<Map<String, String>> tags) {
+        String here = dir.getFileName() == null ? "" : dir.getFileName().toString();
+        List<Path> existing = dirs(dir.resolve("Stems"));
+        List<String> all = tags.stream().map(t -> plain(t.get("album"))).toList();
+        String top = most(all);
+        if (top != null && !top.isBlank() && Collections.frequency(all, top) * 2 > all.size() && (here.equals("Tracks") || here.toLowerCase(Locale.ROOT).contains(top.toLowerCase(Locale.ROOT))))
+            return Collections.nCopies(all.size(), title(top, tags, existing));
+        List<String> out = new ArrayList<>();
+        boolean whole = all.stream().allMatch(a -> !a.isBlank() && Collections.frequency(all, a) > 1);
+        for (String a : all) {
+            if (!whole) { out.add(plain(here)); continue; }
+            List<Map<String, String>> of = new ArrayList<>();
+            for (int i = 0; i < all.size(); i++) if (all.get(i).equals(a)) of.add(tags.get(i));
+            out.add(title(a, of, existing));
+        }
+        return out;
+    }
+
+    private static Map<String, String> tags(Path song, String ffmpeg, BooleanSupplier cancel) throws IOException, InterruptedException {
+        Map<String, String> m = new HashMap<>();
+        Path f = Files.createTempFile("tags-", ".txt");
+        try {
+            Tools.run(List.of(ffmpeg, "-loglevel", "error", "-nostdin", "-y", "-i", song.toString(), "-map_chapters", "-1", "-f", "ffmetadata", f.toString()), l -> { }, cancel);
+            for (String l : Files.readAllLines(f)) { int i = l.indexOf('='); if (i > 0) m.putIfAbsent(l.substring(0, i).toLowerCase(Locale.ROOT), l.substring(i + 1).replaceAll("\\\\(.)", "$1").strip()); }
+        } catch (IOException e) { /* no tags, so it goes by the folder's name */ } finally { Files.deleteIfExists(f); }
+        return m;
+    }
+
+    /** Works out the folder names, if there is to be one for each stem. */
+    private static List<Job> place(List<Job> jobs, String ffmpeg, Consumer<String> status, BooleanSupplier cancel) throws IOException, InterruptedException {
+        Map<Job, String> names = new HashMap<>();
+        Map<Path, List<Job>> together = new LinkedHashMap<>();
+        for (Job j : jobs) if (j.folders == Folders.STEM) { names.put(j, placed(j)); together.computeIfAbsent(j.song.toAbsolutePath().getParent(), k -> new ArrayList<>()).add(j); }
+        for (var e : together.entrySet()) {
+            if (e.getValue().stream().allMatch(j -> names.get(j) != null)) continue;
+            status.accept("Stems · reading the album's name…");
+            List<Map<String, String>> tags = new ArrayList<>();
+            for (Job j : e.getValue()) tags.add(tags(j.song, ffmpeg, cancel));
+            List<String> found = albums(e.getKey(), tags);
+            for (int i = 0; i < found.size(); i++) if (names.get(e.getValue().get(i)) == null) names.put(e.getValue().get(i), found.get(i));
+        }
+        return jobs.stream().map(j -> j.folders == Folders.STEM ? new Job(j.song, j.recipe, j.folders, names.get(j)) : j).toList();
     }
 
     private static void writeNotes(Path dir, Map<String, String> notes) throws IOException {
@@ -419,10 +520,12 @@ final class Stems {
      */
     static int split(List<Job> jobs, boolean skip, Function<List<Job>, Choice> ask, Consumer<String> log, BiConsumer<String, Double> status, BooleanSupplier cancel)
             throws IOException, InterruptedException {
+        String ffmpeg = Tools.need("ffmpeg").toString();
+        jobs = place(jobs.stream().distinct().toList(), ffmpeg, m -> status.accept(m, -1.0), cancel);
         int renamed = 0;
         for (Job j : jobs) try { if (adopt(j)) renamed++; } catch (IOException e) { log.accept("  Couldn't rename the existing stems of " + j.name() + ": " + e.getMessage()); }
         if (renamed > 0) log.accept("  Moved the existing stems of " + renamed + (renamed == 1 ? " song" : " songs") + " to their new names and folder.");
-        List<Job> todo = jobs.stream().distinct().filter(j -> !skip || !done(j)).toList();
+        List<Job> todo = jobs.stream().filter(j -> !skip || !done(j)).toList();
         if (todo.size() < jobs.size()) log.accept("  Stems already there for " + (jobs.size() - todo.size()) + ", skipped.");
         List<Job> clashes = todo.stream().filter(j -> clash(j) != null).toList();
         Set<Job> apart = new HashSet<>();
@@ -435,7 +538,6 @@ final class Stems {
                 log.accept("  Kept the existing stems of " + clashes.size() + (clashes.size() == 1 ? " song." : " songs."));
             }
         }
-        String ffmpeg = Tools.need("ffmpeg").toString();
         boolean gpu = !todo.isEmpty() && gpu(card());
         double base = 0, total = todo.size();
         int made = 0;
@@ -497,7 +599,7 @@ final class Stems {
                     // Old stems only move or get replaced now, when the new ones are ready.
                     if (apart.contains(j)) separate(j);
                     save(j, tmp.resolve("out").resolve(kind.model).resolve("s" + i), tmp, ffmpeg, cancel);
-                    log.accept("  Stems of " + j.name() + ": " + target(j));
+                    log.accept("  Stems of " + j.name() + ": " + (j.folders == Folders.STEM ? j.root() : target(j, j.recipe.parts.get(0))));
                     made++;
                 }
                 base += batch.size();
@@ -508,11 +610,11 @@ final class Stems {
 
     /** Converts the parts the user wants, with the song's tags, and moves them into place. */
     private static void save(Job j, Path from, Path tmp, String ffmpeg, BooleanSupplier cancel) throws IOException, InterruptedException {
-        Path dir = target(j), tags = tmp.resolve("tags.txt");
+        Path tags = tmp.resolve("tags.txt");
         Tools.run(List.of(ffmpeg, "-loglevel", "error", "-nostdin", "-y", "-i", j.song.toString(), "-map_chapters", "-1", "-f", "ffmetadata", tags.toString()), l -> { }, cancel);
         String text = Files.readString(tags);
-        Files.createDirectories(dir);
-        Map<String, String> notes = notes(dir);
+        Map<String, Path> to = new HashMap<>();
+        for (String p : j.recipe.parts) to.put(p, target(j, p)); // before anything changes in there
         for (String part : j.recipe.parts) {
             Files.writeString(tags, text.replaceFirst("(?m)^(title=.*)$", "$1 (" + part + ")"));
             Format f = j.recipe.format;
@@ -521,10 +623,12 @@ final class Stems {
             c.addAll(f.args);
             c.add(out.toString());
             Tools.run(c, l -> { }, cancel);
+            Path dir = Files.createDirectories(to.get(part));
             Files.move(out, dir.resolve(j.file(part)), StandardCopyOption.REPLACE_EXISTING);
+            Map<String, String> notes = notes(dir);
             notes.put(j.file(part), j.recipe.made());
+            writeNotes(dir, notes);
         }
-        writeNotes(dir, notes);
     }
 
     /** This computer's memory in GB. */
