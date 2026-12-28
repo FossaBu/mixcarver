@@ -190,6 +190,8 @@ public final class WindowTest {
         SwingUtilities.invokeLater(() -> radio(dialog(), "Always the processor").doClick());
         until("processor", 5, () -> Stems.processorOnly); Thread.sleep(200); shot(app.frame, "processor");
         ui(() -> { radio(dialog(), "Automatic").doClick(); button(dialog(), "Close").doClick(); });
+        ui(() -> app.allFilesBtn.doClick());
+        check("select all files", app.files.getSelectedRowCount() + " " + app.allFilesBtn.isVisible() + " " + app.detailHead.getText(), app.itemModel.rows.size() + " true " + app.itemModel.rows.size() + " files selected");
         ui(() -> app.frame.setSize(App.MIN_W, App.MIN_H)); click(app.files, 0, 2, 0); Thread.sleep(500); shot(app.frame, "small");
         System.out.println(bad == 0 ? "Window test passed." : bad + " FAILED");
         System.exit(0);

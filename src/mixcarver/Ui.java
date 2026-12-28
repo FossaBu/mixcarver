@@ -159,6 +159,14 @@ abstract class Ui {
     static JButton small(String s, ActionListener a) { JButton b = new JButton(s); b.setFont(font(Font.PLAIN, 12)); b.setFocusPainted(false); b.addActionListener(a); return b; }
     static JCheckBox check(String s, boolean v) { JCheckBox c = new JCheckBox(s, v); c.setOpaque(false); c.setFont(font(Font.PLAIN, 13)); c.setForeground(NAVY); return c; }
     static JLabel label(String s) { JLabel l = plain(s); l.setFont(font(Font.BOLD, 13)); l.setForeground(NAVY); return l; }
+    /** A line under a list. Pointing at it shows all of it, for when the space is short. */
+    static JLabel status(String s) {
+        JLabel l = muted(s);
+        l.setMinimumSize(new Dimension(10, 16));
+        l.addPropertyChangeListener("text", e -> l.setToolTipText(l.getText().isBlank() ? null : l.getText()));
+        return l;
+    }
+
     static JLabel muted(String s) { JLabel l = plain(s); l.setFont(font(Font.PLAIN, 12)); l.setForeground(MUTED); return l; }
     static JLabel plain(String s) { return new JLabel(s); }
     static String html(String s) { return "<html>" + s.replace("&", "&amp;").replace("<", "&lt;") + "</html>"; }

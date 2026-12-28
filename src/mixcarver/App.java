@@ -37,7 +37,7 @@ public final class App extends Ui implements StemsBar.Host {
     JComboBox<String> useBox;
     final SongModel songModel = new SongModel();
     Grid songs;
-    JButton pasteBtn, loadBtn, swapBtn, addBtn, delBtn, allBtn, artBtn;
+    JButton pasteBtn, loadBtn, swapBtn, addBtn, delBtn, allBtn, artBtn, allFilesBtn;
     StemsBar stems;
 
     JTextField outDir;
@@ -175,14 +175,16 @@ public final class App extends Ui implements StemsBar.Host {
         files.getSelectionModel().addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) choose(); });
         files.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke("DELETE"), "remove");
         files.getActionMap().put("remove", new AbstractAction() { public void actionPerformed(ActionEvent e) { remove(); } });
-        itemModel.addTableModelListener(e -> updateButtons());
+        itemModel.addTableModelListener(e -> { updateButtons(); if (allFilesBtn != null) allFilesBtn.setVisible(itemModel.rows.size() > 1); });
         JPanel tools = row(small("Add files…", e -> addFiles()), small("Add folder…", e -> addFolder()), small("Remove", e -> remove()), Box.createHorizontalGlue());
-        itemStatus = muted("Add files, or drop files and folders anywhere here.");
-        itemStatus.setMinimumSize(new Dimension(10, 16));
+        itemStatus = Ui.status("Add files, or drop files and folders anywhere here.");
+        allFilesBtn = small("Select all", e -> files.selectAll());
+        allFilesBtn.setToolTipText("Select every file, to cut or split them. Tick decides what is saved");
+        allFilesBtn.setVisible(false);
         JPanel foot = new JPanel(new BorderLayout(8, 0));
         foot.setOpaque(false);
         foot.add(itemStatus, BorderLayout.CENTER);
-        foot.add(row(small("Tick all", e -> itemModel.tick(true)), small("Clear ticks", e -> itemModel.tick(false))), BorderLayout.EAST);
+        foot.add(row(small("Tick all", e -> itemModel.tick(true)), small("Clear ticks", e -> itemModel.tick(false)), allFilesBtn), BorderLayout.EAST);
         return card("1", "Files", tools, scroll(files), foot);
     }
 

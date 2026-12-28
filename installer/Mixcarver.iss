@@ -1,6 +1,6 @@
 ; Inno Setup script for Mixcarver. Built by build-installer.bat.
 #define AppName "Mixcarver"
-#define AppVersion "1.3.0"
+#define AppVersion "1.3.1"
 #define AppExeName "Mixcarver"
 #define Dist "..\dist"
 

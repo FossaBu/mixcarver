@@ -89,6 +89,7 @@ Timestamps are taken from chapters in the file, a `.cue` sheet, or a `.txt` file
 
 ## Stems
 The **+ Stems** button on each song is separate from the tick that saves it, so you can save twenty tracks and split three.
+- *Select all* under the file list shows every file here at once.
 - Select one or more songs (hold Shift or Ctrl, or press *Select all*) and set the type, quality, format and the parts to keep underneath. A change applies to every selected song that has stems on.
 - To treat songs differently, select them separately.
 - To split a file without saving a copy, untick the file and leave its stems on. The stems go next to the original.
