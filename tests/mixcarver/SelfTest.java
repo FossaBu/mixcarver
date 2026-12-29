@@ -188,7 +188,6 @@ public final class SelfTest {
         eq("and back", it.stems.on, true);
         eq("a link is not ticked, a file is", new Item().checked + " " + new Item(java.nio.file.Path.of("x.mp3")).checked, "false true");
         eq("untouched audio of a link", Exporter.Format.SAME.ext(null) + " " + Exporter.Format.SAME.codec("m4a", java.nio.file.Path.of("a.webm")).get(1) + " " + Exporter.Format.SAME.codec("m4a", java.nio.file.Path.of("a.m4a")).get(1), "m4a aac copy");
-        old();
         stems();
 
         String h = "a".repeat(64);
@@ -200,22 +199,6 @@ public final class SelfTest {
     }
 
     private static java.util.Map<String, String> tag(String album, String artist) { return java.util.Map.of("album", album, "artist", artist); }
-
-    /** The settings of Playlist Archiver come over once, and never replace what was chosen in Mixcarver. */
-    static void old() throws Exception {
-        var root = java.util.prefs.Preferences.userRoot();
-        var from = root.node("mixcarver-selftest-old"); var to = root.node("mixcarver-selftest-new");
-        System.setProperty("mixcarver.old", from.name());
-        try {
-            from.put("recent0", "https://x\n\nX"); from.put("outDir", "D:\\Songs"); from.put("format", "M4A"); from.put("art", "WIDE"); from.put("stems", "SIX"); from.put("dark", "true"); from.putInt("winW", 1300);
-            to.put("outDir", "D:\\Cut"); to.put("dark", "false");
-            Old.bring(to);
-            eq("brought over", to.get("recent0", "").length() + to.get("linkDir", "") + to.get("linkFormat", "") + to.get("linkSquare", "") + to.get("stems", "") + to.get("art", ""), "12D:\\SongsSAMEfalseSIX");
-            eq("own settings stay", to.get("outDir", "") + to.get("dark", "") + to.get("winW", ""), "D:\\Cutfalse");
-            eq("the old app keeps its own", from.get("format", ""), "M4A");
-            from.put("stems", "BEST"); from.put("recent0", "changed"); Old.bring(to); eq("only once", to.get("stems", "") + to.get("recent0", "").startsWith("https"), "SIXtrue");
-        } finally { System.clearProperty("mixcarver.old"); from.removeNode(); to.removeNode(); }
-    }
 
     /** The file side of keeping stem versions apart, with empty stand-in files. */
     static void stems() throws Exception {

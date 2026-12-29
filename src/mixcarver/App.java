@@ -89,7 +89,6 @@ public final class App extends Ui implements StemsBar.Host {
 
     public static void main(String[] args) {
         System.setProperty("awt.useSystemAAFontSettings", "on");
-        Old.bring(Theme.prefs());
         Theme.start();
         SwingUtilities.invokeLater(() -> new App().start(List.of(args)));
     }

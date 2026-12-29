@@ -9,8 +9,6 @@
 
 Windows app that saves playlists, albums and songs you have the right to keep, cuts long mixes into separate tagged tracks, and splits songs into stems (vocals, drums, bass and more). It works with links and with audio files you already have. It reads links from YouTube, YouTube Music and [several other music sites](#sites) through [yt-dlp](https://github.com/yt-dlp/yt-dlp), and makes stems with [Demucs](https://github.com/adefossez/demucs).
 
-> **Playlist Archiver is now part of Mixcarver.** From version 2, one app does both jobs. See [Coming from Playlist Archiver](#coming-from-playlist-archiver).
-
 > **Unofficial.** Not made, approved or supported by YouTube, Google or any other site it can read. Only download music you have the right to keep. YouTube's terms, and those of many other sites, generally don't allow downloading, and how you use this app is your responsibility.
 
 ## What it does
@@ -80,7 +78,7 @@ Use the Start menu shortcut. If you built it yourself, double-click `dist\Mixcar
 For links, the app uses three helper programs: `yt-dlp`, `ffmpeg` and `deno`. For files on your PC it only needs `ffmpeg`. It looks for them in this order:
 1. `%USERPROFILE%\.mixcarver\tools`, where the app installs its own copies
 2. a `tools` folder next to the app
-3. the folders of Playlist Archiver and Stacher, if you have them (these copies are used but never changed)
+3. the folder of Stacher, if you have it (its copies are used but never changed)
 4. for `ffmpeg` only, the `PATH`
 
 If any are missing, the app offers to download them when you first add a link (about 265 MB in all) or a file (`ffmpeg` alone, about 200 MB). You can also press **Download engine** at the top right. Once they are there, that button says **Update engine** and fetches the latest yt-dlp. Files come from the projects' official GitHub releases and are checked against their published SHA-256.
@@ -188,11 +186,6 @@ Sponsor messages spoken in a mix are part of the audio. Untick them, or cut arou
 - **Previews** are marked and left unticked, so a 30-second clip isn't mistaken for the song.
 - Some sites leave song names out of their lists. The app shows a name made from the link, and fills in the real one shortly after, for the first 200 songs.
 - Timestamps are read from chapters and descriptions. Only YouTube comments are searched.
-
-## Coming from Playlist Archiver
-The first time Mixcarver 2 starts, it brings over Playlist Archiver's recent links, save folder, format and stem options. What you had already chosen in Mixcarver stays. It also uses the helper programs and the stems add-on Playlist Archiver installed, so nothing is downloaded twice.
-
-You can then uninstall Playlist Archiver. Keep its folder `%USERPROFILE%\.playlist-archiver` (or `.ytmusic-archiver`), because the stems add-on may be in there.
 
 ## Limits
 - The app doesn't sign in, so it can't see lists that belong to your account: Liked Music, private playlists, and lists YouTube Music makes for you, such as My Supermix. Save the songs to a playlist of your own, set it to Unlisted, and use that link.

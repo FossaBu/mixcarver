@@ -21,11 +21,11 @@ final class Tools {
     static final Path HOME = Paths.get(System.getProperty("mixcarver.home", USER.resolve(".mixcarver").toString()));
     static final Path OWN = HOME.resolve("tools");
 
-    /** Our own copy first, then one next to the app, then what Playlist Archiver or Stacher already installed, then one for the whole computer (on the PATH). */
+    /** Our own copy first, then one next to the app, then what Stacher already installed, then one for the whole computer (on the PATH). */
     static Path find(String name) {
         List<Path> dirs = new ArrayList<>(List.of(OWN));
         try { dirs.add(Paths.get(Tools.class.getProtectionDomain().getCodeSource().getLocation().toURI()).resolveSibling("tools")); } catch (Exception ignored) { }
-        if (System.getProperty("mixcarver.home") == null) for (String d : List.of(".playlist-archiver/tools", ".ytmusic-archiver/tools", ".stacher")) dirs.add(USER.resolve(d));
+        if (System.getProperty("mixcarver.home") == null) dirs.add(USER.resolve(".stacher"));
         if (name.equals("ffmpeg")) for (String d : String.valueOf(System.getenv("PATH")).split(File.pathSeparator))
             try { Path p = Paths.get(d.replace("\"", "").trim()); if (p.isAbsolute()) dirs.add(p); } catch (InvalidPathException ignored) { }
         for (Path d : dirs) { Path p = d.resolve(name + ".exe"); if (Files.isRegularFile(p)) return p; }
