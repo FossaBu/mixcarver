@@ -49,6 +49,14 @@ final class Media {
 
     private static String stem(Path p) { String f = p.getFileName().toString(); int d = f.lastIndexOf('.'); return d > 0 ? f.substring(0, d) : f; }
 
+    /** The exact length in seconds. What a file says about itself can be off. 0 if it can't be told. */
+    static double length(Path file, BooleanSupplier cancel) throws IOException, InterruptedException {
+        double[] at = {0};
+        Tools.run(List.of(Tools.need("ffmpeg").toString(), "-loglevel", "error", "-nostdin", "-i", file.toString(), "-map", "0:a:0", "-c", "copy", "-f", "null", "-progress", "pipe:1", "-"),
+                l -> { if (l.matches("out_time_us=\\d+")) at[0] = Long.parseLong(l.substring(12)) / 1e6; }, cancel);
+        return at[0];
+    }
+
     static void read(Item it, BooleanSupplier cancel) throws IOException, InterruptedException {
         String ff = Tools.need("ffmpeg").toString();
         List<String> out = new ArrayList<>(), err = Collections.synchronizedList(new ArrayList<>());

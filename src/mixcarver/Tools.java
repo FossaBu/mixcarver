@@ -11,30 +11,34 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.*;
 import java.util.zip.*;
 
-/** Finds, installs and runs the helper programs: ffmpeg, and uv for the stems add-on. */
+/** Finds, installs and runs the helper programs: yt-dlp, ffmpeg and deno (which yt-dlp needs for YouTube). */
 final class Tools {
     private Tools() { }
 
-    static final List<String> NAMES = List.of("ffmpeg");
+    static final List<String> NAMES = List.of("yt-dlp", "ffmpeg", "deno");
     /** Not under AppData, so every way of starting the app sees the same copy. */
-    static final Path HOME = Paths.get(System.getProperty("mixcarver.home", Paths.get(System.getProperty("user.home"), ".mixcarver").toString()));
+    private static final Path USER = Paths.get(System.getProperty("user.home"));
+    static final Path HOME = Paths.get(System.getProperty("mixcarver.home", USER.resolve(".mixcarver").toString()));
     static final Path OWN = HOME.resolve("tools");
 
-    /** Our own copy first, then one next to the app, then one installed for the whole computer (on the PATH). */
+    /** Our own copy first, then one next to the app, then what Playlist Archiver or Stacher already installed, then one for the whole computer (on the PATH). */
     static Path find(String name) {
         List<Path> dirs = new ArrayList<>(List.of(OWN));
         try { dirs.add(Paths.get(Tools.class.getProtectionDomain().getCodeSource().getLocation().toURI()).resolveSibling("tools")); } catch (Exception ignored) { }
-        for (String d : String.valueOf(System.getenv("PATH")).split(File.pathSeparator))
+        if (System.getProperty("mixcarver.home") == null) for (String d : List.of(".playlist-archiver/tools", ".ytmusic-archiver/tools", ".stacher")) dirs.add(USER.resolve(d));
+        if (name.equals("ffmpeg")) for (String d : String.valueOf(System.getenv("PATH")).split(File.pathSeparator))
             try { Path p = Paths.get(d.replace("\"", "").trim()); if (p.isAbsolute()) dirs.add(p); } catch (InvalidPathException ignored) { }
         for (Path d : dirs) { Path p = d.resolve(name + ".exe"); if (Files.isRegularFile(p)) return p; }
         return null;
     }
 
-    static List<String> missing() { return NAMES.stream().filter(n -> find(n) == null).toList(); }
+    /** What links need. Files only need ffmpeg. */
+    static List<String> missing() { return missing(NAMES); }
+    static List<String> missing(List<String> names) { return names.stream().filter(n -> find(n) == null).toList(); }
 
     static Path need(String name) throws IOException {
         Path p = find(name);
-        if (p == null) throw new IOException(name + " is not installed. Use the \"Get ffmpeg\" button.");
+        if (p == null) throw new IOException(name + " is not installed. Use the \"Download engine\" button.");
         return p;
     }
 
@@ -50,6 +54,30 @@ final class Tools {
         pb.environment().putAll(env);
         pb.environment().put("PYTHONUTF8", "1");
         pb.environment().put("PYTHONIOENCODING", "utf-8");
+        // yt-dlp unpacks itself on every start, and leaves that behind when it is stopped. In a folder of ours it can be cleared.
+        Path own = Path.of(cmd.get(0)).getFileName().toString().toLowerCase(Locale.ROOT).startsWith("yt-dlp") ? Files.createTempDirectory("mixcarver-run-") : null;
+        if (own != null) { pb.environment().put("TMP", own.toString()); pb.environment().put("TEMP", own.toString()); }
+        try { run(pb, onLine, onErr, cancel); } finally { if (own != null) clear(own); }
+    }
+
+    /** Just after a program is stopped, Windows may hold on to its files for a moment. */
+    private static void clear(Path dir) {
+        for (int i = 0; i < 20; i++) {
+            Exporter.deleteTree(dir);
+            if (!Files.exists(dir)) return;
+            try { Thread.sleep(100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); Exporter.deleteTree(dir); return; }
+        }
+    }
+
+    /** Clears what an earlier run left behind because it was ended suddenly. A day old, so never something still in use. */
+    static void sweep() {
+        try (var st = Files.newDirectoryStream(Path.of(System.getProperty("java.io.tmpdir")), "mixcarver-*")) {
+            long old = System.currentTimeMillis() - 24 * 3600_000L;
+            for (Path p : st) if (Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS) && Files.getLastModifiedTime(p).toMillis() < old) Exporter.deleteTree(p);
+        } catch (IOException | DirectoryIteratorException ignored) { }
+    }
+
+    private static void run(ProcessBuilder pb, Consumer<String> onLine, Consumer<String> onErr, BooleanSupplier cancel) throws IOException, InterruptedException {
         Process p = pb.start();
         p.getOutputStream().close();
         StringBuffer err = new StringBuffer();
@@ -61,7 +89,7 @@ final class Tools {
             // Normally these end with the program. A process it left behind can keep them open, and that must not hold up the app.
             out.join(5000); er.join(1000);
         } finally {
-            if (p.isAlive()) {
+            if (p.isAlive()) { // yt-dlp.exe runs its work in a child process, so stop that as well
                 p.descendants().forEach(ProcessHandle::destroyForcibly);
                 p.destroyForcibly().waitFor(5, TimeUnit.SECONDS);
             }
@@ -97,8 +125,12 @@ final class Tools {
 
     static void install(String name, BiConsumer<String, Double> status) throws IOException, InterruptedException {
         switch (name) {
-            case "ffmpeg" -> fetch(name, GH + "BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip",
-                    GH + "BtbN/FFmpeg-Builds/releases/download/latest/checksums.sha256", status);
+            case "yt-dlp" -> fetch(name, GH + "yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe",
+                    GH + "yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS", status);
+            case "ffmpeg" -> fetch(name, GH + "yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip",
+                    GH + "yt-dlp/FFmpeg-Builds/releases/download/latest/checksums.sha256", status);
+            case "deno" -> fetch(name, GH + "denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip",
+                    GH + "denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip.sha256sum", status);
             case "uv" -> fetch(name, GH + "astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip",
                     GH + "astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip.sha256", status);
             default -> throw new IOException("Unknown tool " + name);

@@ -23,7 +23,8 @@ abstract class Ui {
 
     final Preferences prefs = Preferences.userRoot().node(System.getProperty("mixcarver.settings", "mixcarver")) /* tests use their own */;
 
-    static JComponent card(String num, String title, JComponent top, JComponent body, JComponent foot) {
+    static JComponent card(String num, String title, JComponent top, JComponent body, JComponent foot) { return card(num, title, null, top, body, foot); }
+    static JComponent card(String num, String title, String hint, JComponent top, JComponent body, JComponent foot) {
         JPanel c = new JPanel(new BorderLayout(0, 10));
         c.setBackground(CARD);
         c.setBorder(new CompoundBorder(new LineBorder(LINE, 1, true), new EmptyBorder(12, 12, 10, 12)));
@@ -41,7 +42,7 @@ abstract class Ui {
         t.setFont(font(Font.BOLD, 16));
         JPanel head = new JPanel(new BorderLayout(0, 10));
         head.setOpaque(false);
-        head.add(row(badge, Box.createHorizontalStrut(8), t), BorderLayout.NORTH);
+        head.add(hint == null ? row(badge, Box.createHorizontalStrut(8), t) : row(badge, Box.createHorizontalStrut(8), t, Box.createHorizontalStrut(10), muted(hint)), BorderLayout.NORTH);
         head.add(top, BorderLayout.CENTER);
         c.add(head, BorderLayout.NORTH); c.add(body, BorderLayout.CENTER); c.add(foot, BorderLayout.SOUTH);
         return c;

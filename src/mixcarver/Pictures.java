@@ -28,6 +28,7 @@ final class Pictures {
     private final ExecutorService pool = Executors.newFixedThreadPool(4, r -> { Thread t = new Thread(r, "pictures"); t.setDaemon(true); return t; });
     private final Map<byte[], Icon> icons = Collections.synchronizedMap(new ById());
     private final Supplier<Cover.Mode> mode;
+    private final BooleanSupplier square;
     private final Runnable repaint;
     private final Consumer<String> log;
     private final Preferences prefs;
@@ -35,7 +36,7 @@ final class Pictures {
     /** Identity keys, so that comparing pictures never reads them. */
     private static final class ById extends IdentityHashMap<byte[], Icon> { }
 
-    Pictures(Supplier<Cover.Mode> mode, Runnable repaint, Consumer<String> log, Preferences prefs) { this.mode = mode; this.repaint = repaint; this.log = log; this.prefs = prefs; }
+    Pictures(Supplier<Cover.Mode> mode, BooleanSupplier square, Runnable repaint, Consumer<String> log, Preferences prefs) { this.mode = mode; this.square = square; this.repaint = repaint; this.log = log; this.prefs = prefs; }
 
     void forget() { icons.clear(); }
 
@@ -47,7 +48,12 @@ final class Pictures {
             c.searching = true;
             pool.submit(() -> { try { c.find(s.item, s.mark, m); } finally { c.searching = false; later(); } });
         }
-        byte[] b = c.image(s.item, s.mark, m);
+        Item it = s.item;
+        if (it.file == null && m != Cover.Mode.NONE && it.thumb == null && !it.thumbAsked) {
+            it.thumbAsked = true;
+            pool.submit(() -> { try { it.thumb = YouTube.small(it); later(); } catch (InterruptedException ignored) { } });
+        }
+        byte[] b = c.image(s.item, s.mark, m, false);
         if (b == null) return NOTHING;
         Icon i = icons.get(b);
         if (i == null) {
@@ -127,7 +133,7 @@ final class Pictures {
         m.addSeparator();
         m.add(Ui.menu("Choose image file…", () -> choose(s, frame)));
         m.add(Ui.menu("Search Deezer", () -> search(s)));
-        m.add(Ui.menu(s.mark == null ? "Use the file's own cover" : "Use the cover of the mix", () -> own(s)));
+        m.add(Ui.menu(s.mark == null ? "Use the original picture" : "Use the picture of the mix", () -> own(s)));
         m.show(on, x, y);
     }
 
@@ -136,7 +142,7 @@ final class Pictures {
     void own(Song s) { s.cover().pick = Cover.Pick.FILE; done(s); }
 
     void choose(Song s, Component parent) {
-        List<Path> p = Picker.files(parent, "Choose a picture", prefs.get("imgDir", s.item.file.getParent().toString()), false, "Images", List.of("jpg", "jpeg", "png", "gif", "bmp"));
+        List<Path> p = Picker.files(parent, "Choose a picture", prefs.get("imgDir", s.item.file != null ? s.item.file.getParent().toString() : System.getProperty("user.home")), false, "Images", List.of("jpg", "jpeg", "png", "gif", "bmp"));
         if (p.isEmpty()) return;
         prefs.put("imgDir", p.get(0).getParent().toString());
         try {
@@ -163,6 +169,7 @@ final class Pictures {
         IntFunction<Song> step;
         final JLabel image = new JLabel("", SwingConstants.CENTER), caption = new JLabel(" "), source = Ui.muted(" ");
         private byte[] shown;
+        private boolean wasSquare;
 
         Large(Frame frame) {
             super(frame, "Cover", false);
@@ -195,13 +202,16 @@ final class Pictures {
         void refresh() {
             Cover.Mode m = mode.get();
             small(song);
-            byte[] b = song.cover().image(song.item, song.mark, m);
+            Item it = song.item;
+            if (it.file == null && m != Cover.Mode.NONE && it.art == null && !it.artAsked) { it.artAsked = true; pool.submit(() -> { try { YouTube.art(it); later(); } catch (InterruptedException ignored) { } }); }
+            byte[] b = song.cover().image(it, song.mark, m, true);
             caption.setText(song.name());
             source.setText(Ui.html(song.cover().source(song.item, song.mark, m)));
             image.setText(b != null ? "" : song.cover().missing(song.item, song.mark, m) ? "Searching…" : "No picture");
-            if (b == shown && b != null) return;
-            shown = b;
-            BufferedImage x = b == null ? null : scaled(b, 1500, false);
+            boolean square = Pictures.this.square.getAsBoolean() && Exporter.crops(it, b);
+            if (b == shown && b != null && square == wasSquare) return;
+            shown = b; wasSquare = square;
+            BufferedImage x = b == null ? null : scaled(b, 1500, square);
             image.setIcon(x == null ? null : new ImageIcon(new Ui.Sharp(500, n -> fit(x, n))));
         }
     }

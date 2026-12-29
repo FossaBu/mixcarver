@@ -108,4 +108,37 @@ final class Json {
         while (i < s.length() && "+-0123456789.eE".indexOf(s.charAt(i)) >= 0) i++;
         return Double.parseDouble(s.substring(st, i));
     }
+
+    /** The other way round. Leaves out what is null. */
+    static String write(Object o) { StringBuilder b = new StringBuilder(); write(b, o); return b.toString(); }
+
+    private static void write(StringBuilder b, Object o) {
+        if (o instanceof Map<?, ?> m) {
+            b.append('{');
+            boolean more = false;
+            for (var e : m.entrySet()) {
+                if (e.getValue() == null) continue;
+                if (more) b.append(',');
+                more = true;
+                text(b, String.valueOf(e.getKey())); b.append(':'); write(b, e.getValue());
+            }
+            b.append('}');
+        } else if (o instanceof List<?> l) {
+            b.append('[');
+            for (int i = 0; i < l.size(); i++) { if (i > 0) b.append(','); write(b, l.get(i)); }
+            b.append(']');
+        } else if (o == null || o instanceof Boolean || o instanceof Number) b.append(o);
+        else text(b, String.valueOf(o));
+    }
+
+    private static void text(StringBuilder b, String s) {
+        b.append('"');
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"' || c == '\\') b.append('\\').append(c);
+            else if (c < ' ' || Character.isSurrogate(c)) b.append(String.format("\\u%04x", (int) c));
+            else b.append(c);
+        }
+        b.append('"');
+    }
 }

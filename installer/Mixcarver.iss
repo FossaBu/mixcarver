@@ -1,6 +1,6 @@
 ; Inno Setup script for Mixcarver. Built by build-installer.bat.
 #define AppName "Mixcarver"
-#define AppVersion "1.4.0"
+#define AppVersion "2.4.1"
 #define AppExeName "Mixcarver"
 #define Dist "..\dist"
 
@@ -50,7 +50,7 @@ Source: "{#Dist}\runtime\*"; DestDir: "{app}\runtime"; Flags: ignoreversion recu
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\runtime\bin\javaw.exe"; Parameters: "-jar ""{app}\Mixcarver.jar"""; \
-  WorkingDir: "{app}"; IconFilename: "{app}\Mixcarver.ico"; Comment: "Cut mixes into tracks and split songs into stems"
+  WorkingDir: "{app}"; IconFilename: "{app}\Mixcarver.ico"; Comment: "Save playlists, cut mixes into tracks and split songs into stems"
 Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\runtime\bin\javaw.exe"; Parameters: "-jar ""{app}\Mixcarver.jar"""; \
   WorkingDir: "{app}"; IconFilename: "{app}\Mixcarver.ico"; Tasks: desktopicon
@@ -117,11 +117,11 @@ begin
   Width := (LookPage.SurfaceWidth - Gap) div 2;
   Light := Look('look-light.bmp', 'Light', 0, Width, @PickLight);
   Dark := Look('look-dark.bmp', 'Dark', Width + Gap, Width, @PickDark);
-  { An update starts with the theme that is in use. }
-  if RegQueryStringValue(HKEY_CURRENT_USER, Settings, 'dark', Before) and (Before = 'true') then
-    Dark.Checked := True
+  { Dark, unless this is an update of an app that is set to light. }
+  if RegQueryStringValue(HKEY_CURRENT_USER, Settings, 'dark', Before) and (Before = 'false') then
+    Light.Checked := True
   else
-    Light.Checked := True;
+    Dark.Checked := True;
 end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;

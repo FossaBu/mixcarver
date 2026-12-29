@@ -399,6 +399,7 @@ final class Stems {
                     for (String old : src.equals(first) ? List.of(name, p + "." + f.ext) : List.of(name)) {
                         if (!Files.isRegularFile(dir.resolve(old)) || Files.exists(to.resolve(name))) continue;
                         move(dir.resolve(old), to.resolve(name));
+                        dropSheet(dir); // what is left in there gets a new one the next time
                         any = true;
                     }
                 }
@@ -418,6 +419,41 @@ final class Stems {
             if (holds(d, j, p) || VERSIONS.stream().anyMatch(v -> holds(d.resolve(v), j, p))) return n.equals(p) ? "" : n.substring(0, n.length() - p.length() - 3);
         }
         return null;
+    }
+
+    private static final String OURS = "REM Written by Mixcarver";
+
+    private static boolean ours(Path cue) { try { return Files.readString(cue).startsWith(OURS); } catch (IOException e) { return false; } }
+
+    private static void dropSheet(Path dir) throws IOException {
+        try (var st = Files.list(dir)) { for (Path p : st.filter(x -> x.toString().endsWith(".cue")).toList()) if (ours(p)) Files.delete(p); }
+    }
+
+    /** A cue sheet for a stem's folder: opened in a player, it plays that stem of every song in order. */
+    static void sheet(Job j, String part, String ffmpeg, BooleanSupplier cancel) throws IOException, InterruptedException {
+        Path dir = target(j, part), home = j.home(part), cue = dir.resolve(home.getFileName() + (dir.equals(home) ? "" : " - " + dir.getFileName()) + ".cue");
+        String end = " (" + part + ")." + j.recipe.format.ext;
+        if (!Files.isDirectory(dir) || Files.exists(cue) && !ours(cue)) return;
+        List<Path> files;
+        try (var st = Files.list(dir)) { files = st.filter(p -> p.getFileName().toString().endsWith(end)).sorted().toList(); }
+        if (files.isEmpty()) return;
+        if (Files.exists(cue)) {
+            String now = Files.readString(cue);
+            boolean same = now.lines().filter(l -> l.startsWith("FILE ")).count() == files.size();
+            for (Path p : files) same &= now.contains("FILE \"" + p.getFileName() + "\"") && fresh(cue, p);
+            if (same) return;
+        }
+        StringBuilder b = new StringBuilder(OURS + "\nTITLE \"" + Exporter.q(home.getFileName().toString()) + "\"\n");
+        int n = 1;
+        for (Path p : files) {
+            Map<String, String> t = tags(p, ffmpeg, cancel);
+            String name = p.getFileName().toString();
+            b.append("FILE \"").append(name).append(name.endsWith(".mp3") ? "\" MP3\n" : "\" WAVE\n").append(String.format("  TRACK %02d AUDIO\n", n++))
+                    .append("    TITLE \"").append(Exporter.q(t.getOrDefault("title", name.substring(0, name.lastIndexOf('.'))))).append("\"\n");
+            if (!t.getOrDefault("artist", "").isBlank()) b.append("    PERFORMER \"").append(Exporter.q(t.get("artist"))).append("\"\n");
+            b.append("    INDEX 01 00:00:00\n");
+        }
+        Files.writeString(cue, b);
     }
 
     private static String plain(String album) { return album == null ? "" : Exporter.safe(album.replaceFirst("^Album - ", ""), 60).replaceFirst("^untitled$", ""); }
@@ -605,6 +641,9 @@ final class Stems {
                 base += batch.size();
             } finally { Exporter.deleteTree(tmp); }
         }
+        Set<Path> sheets = new HashSet<>();
+        for (Job j : jobs) if (j.folders == Folders.STEM) for (String p : j.recipe.parts)
+            if (sheets.add(target(j, p))) try { sheet(j, p, ffmpeg, cancel); } catch (IOException e) { log.accept("  Couldn't write a cue sheet: " + e.getMessage()); }
         return made;
     }
 

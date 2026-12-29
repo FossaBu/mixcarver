@@ -22,7 +22,76 @@ public final class SelfTest {
         return s.toString();
     }
 
+    /** Drags over a made-up recording whose pitch rises, so the pitch heard tells where it was taken from. */
+    static void scrub() throws Exception {
+        java.nio.file.Path f = java.nio.file.Files.createTempFile("mixcarver-", ".pcm");
+        byte[] b = new byte[Scrub.RATE * 60 * 2];
+        double ph = 0;
+        for (int i = 0; i < b.length / 2; i++) { double t = i / (double) Scrub.RATE; ph += 2 * Math.PI * (200 + 10 * t) / Scrub.RATE; int v = (int) (12000 * Math.sin(ph)); b[i * 2] = (byte) v; b[i * 2 + 1] = (byte) (v >> 8); }
+        java.nio.file.Files.write(f, b);
+        for (double speed : new double[]{1, 2, 0.5, 0.25, 1.5, 4, -0.5, -1, -2, -4, 20, -20}) {
+            Scrub s = new Scrub(f, 30);
+            short[] out = new short[Scrub.OUT / 100];
+            int cross = 0, n = 0; short last = 0; double loud = 0, jump = 0;
+            for (int k = 0; k < 100; k++) {
+                s.target = 30 + speed * k * 0.01;
+                s.fill(out);
+                if (k == 49) last = out[out.length - 1];
+                if (k >= 50) for (short v : out) { if (v > 0 != last > 0) cross++; jump = Math.max(jump, Math.abs(v - last)); last = v; loud = Math.max(loud, Math.abs(v)); n++; }
+            }
+            double hz = cross / 2.0 * Scrub.OUT / n, want = 200 + 10 * (30 + speed * 0.75); // the recording's own pitch at that spot, whatever the speed
+            eq("pitch at " + speed + " (" + Math.round(hz) + " for " + Math.round(want) + ")", Math.abs(hz - want) < want * 0.06 + 10 * (Math.abs(speed) > 4 ? Math.abs(speed) * 0.22 : 0), true); // far faster, what is heard trails by half a piece and half of what is looked at together
+            eq("heard at " + speed, loud > 8000, true);
+            eq("no clicks at " + speed + " " + jump, jump < 12000 * 2 * Math.PI * 700 / Scrub.OUT * 1.5, true);
+            double after = 0; // the line stops with the button still down: so does the sound
+            for (int k = 0; k < 60; k++) { s.fill(out); for (short v : out) if (k >= 15) after = Math.max(after, Math.abs(v)); }
+            eq("silent soon after stopping at " + speed, after, 0.0);
+            s.target += 0.02; for (int k = 0; k < 60; k++) { s.fill(out); for (short v : out) after = Math.max(after, Math.abs(v)); }
+            eq("an unsteady hand is not a drag", after, 0.0);
+            double low = 1e9; // a slow drag moves in hops. The pauses between them are no stops
+            for (int k = 0; k < 200; k++) { if (k % 12 == 0) s.target += 0.03; s.fill(out); double most = 0; for (short v : out) most = Math.max(most, Math.abs(v)); if (k >= 60) low = Math.min(low, most); }
+            eq("slow drags don't break up " + Math.round(low), low > 3000, true);
+            s.close();
+        }
+        // Sounds that start hard and die away: backwards they must swell and stop hard
+        var r = new Random(1);
+        for (int i = 0; i < b.length / 2; i++) { int v = (int) (r.nextGaussian() * 9000 * Math.exp(-(i % (Scrub.RATE / 2)) / (Scrub.RATE * 0.12))); v = Math.max(-32000, Math.min(32000, v)); b[i * 2] = (byte) v; b[i * 2 + 1] = (byte) (v >> 8); }
+        java.nio.file.Files.write(f, b);
+        for (double speed : new double[]{1, 0.5, -1, -0.5, -2, -6}) {
+            Scrub s = new Scrub(f, 30);
+            short[] out = new short[Scrub.OUT / 100];
+            double[] e = new double[300];
+            for (int k = 0; k < 300; k++) { s.target = 30 + speed * k * 0.01; s.fill(out); for (short v : out) e[k] += (double) v * v / out.length; e[k] = Math.sqrt(e[k]); }
+            s.close();
+            double up = 0, down = 0;
+            for (int k = 60; k < 300; k++) { up = Math.max(up, e[k] - e[k - 6]); down = Math.max(down, e[k - 6] - e[k]); }
+            eq("plays the right way round at " + speed + " " + Math.round(up) + " " + Math.round(down), speed > 0 ? up > down : down > up, true);
+        }
+        java.nio.file.Files.delete(f);
+    }
+
+    /** What the player does to the sound for a fade. */
+    static void fade() {
+        Player p = new Player("", null, () -> { }, m -> { });
+        byte[] b = new byte[44100 * 4];
+        for (int i = 0; i < b.length; i += 2) { b[i] = (byte) -20000; b[i + 1] = (byte) (-20000 >> 8); }
+        p.gain = t -> Math.max(0, Math.min(1, t - 10)); // from 10 to 11 seconds
+        p.fade(b, 44100, 10, 1 / 44100.0);
+        double worst = 0;
+        for (int i = 0; i < b.length / 2; i++) worst = Math.max(worst, Math.abs((short) (b[i * 2] & 255 | b[i * 2 + 1] << 8) + 20000.0 * (i / 2) / 44100));
+        eq("fade while playing " + worst, worst < 2, true);
+        eq("fits", Arrays.toString(Exporter.fades(6, 2, 4)) + Arrays.toString(Exporter.fades(1, 2, 4)) + Arrays.toString(Exporter.fades(0, 0, 0)), "[3.0, 1.0][1.0, 2.0][0.0, 0.0]");
+    }
+
+    static void json() {
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("a \"q\" \\\\ \n\t", java.util.List.of(1.5, true, "Bj\u00f6rk \ud83c\udfb5", java.util.Map.of("x", "")));
+        eq("there and back", Json.parse(Json.write(m)), m);
+    }
+
+
     public static void main(String[] a) throws Exception {
+        scrub(); fade(); json();
         long began = System.nanoTime();
         var said = new ArrayList<String>();
         Tools.run(List.of("cmd.exe", "/c", "echo hello& start /b ping -n 12 127.0.0.1 >&2"), said::add, () -> false);
@@ -51,6 +120,42 @@ public final class SelfTest {
         eq("not a time", Timestamps.parseTime("abc"), null);
 
 
+        eq("tidy", Timestamps.tidyTitle("A - B (Official Music Video) [HD]"), "A - B");
+        eq("tidy keeps", Timestamps.tidyTitle("A - B (Live) (Remix)"), "A - B (Live) (Remix)");
+        eq("song in list", YouTube.source("https://music.youtube.com/watch?v=EXAMPLE_id0&list=PLabc").wantedId, "EXAMPLE_id0");
+        eq("list url", YouTube.source("music.youtube.com/playlist?list=PLabc&si=x").url, "https://www.youtube.com/playlist?list=PLabc");
+        eq("short", YouTube.source("https://youtu.be/EXAMPLE_id0?si=zz").url, "https://www.youtube.com/watch?v=EXAMPLE_id0");
+        eq("liked", YouTube.source("https://music.youtube.com/watch?v=EXAMPLE_id0&list=LM").list, "LM");
+        eq("mix without a song", YouTube.source("https://music.youtube.com/playlist?list=RDAMVMEXAMPLE_id0").url, "https://www.youtube.com/watch?v=EXAMPLE_id0&list=RDAMVMEXAMPLE_id0");
+        eq("liked reason", Trouble.personal("LM").title, "Liked Music");
+        eq("ordinary list", Trouble.personal("PLabc"), null);
+        String gone = "[youtube:tab] X: YouTube said: The playlist does not exist.";
+        eq("private list", Trouble.of("PLabc", gone).title, "Playlist not found");
+        eq("made by YouTube", Trouble.of("RDTMAKabc", gone).title, "Auto-made playlist");
+        eq("offline", Trouble.of("PLabc", "Unable to download API page: Failed to resolve 'www.youtube.com'").title, "No connection");
+        eq("age", Trouble.of(null, "Sign in to confirm your age. This video may be inappropriate").title, "Age-restricted");
+        eq("bot", Trouble.of("PLabc", "Sign in to confirm you\u2019re not a bot").title, "YouTube is refusing");
+        eq("unknown", Trouble.of(null, "Something odd").why, "Something odd");
+        eq("other site", YouTube.source("soundcloud.com/a/b?si=123&utm_source=x&in=c").url, "https://soundcloud.com/a/b?in=c");
+        eq("words with a slash", YouTube.source("AC/DC live").search, true);
+        eq("words with a dot", YouTube.source("feat. someone").search, true);
+        eq("site", Site.of("https://blazo.bandcamp.com/album/x").name(), "Bandcamp");
+        eq("look-alike site", Site.of("https://notbandcamp.com/x").tested(), false);
+        eq("amazon", Site.of("https://music.amazon.com.au/albums/x").kind(), Site.Kind.LOCKED);
+        eq("slug", Site.slug("https://www.mixcloud.com/a/dj-set-one/?x=1"), "Dj set one");
+        eq("slug number", Site.slug("https://api-v2.soundcloud.com/tracks/47127631"), "");
+        Site sc = Site.of("https://soundcloud.com/a/b"), vm = Site.of("https://vimeo.com/1"), odd = Site.of("https://www.example.com/x");
+        eq("drm", Trouble.of(sc, null, "[soundcloud] 1: This video is DRM protected").title, "Locked song");
+        eq("gone", Trouble.of(sc, null, "Unable to download JSON metadata: HTTP Error 404: Not Found").title, "Not found");
+        eq("sign-in", Trouble.of(vm, null, "The web client only works when logged-in. Use --cookies").title, "Sign-in needed");
+        eq("password", Trouble.of(vm, null, "This video is protected by a password, use the --video-password option").title, "Password needed");
+        eq("changed", Trouble.of(vm, null, "Failed to parse JSON; please report this issue on x").title, "Can't read Vimeo");
+        eq("wrong page", Trouble.of(sc, null, "Unsupported URL: https://soundcloud.com/").title, "Not a song page");
+        eq("unknown site", Trouble.of(odd, null, "Unsupported URL: https://example.com/").why, "The app found no audio on this page. Example.com may not be supported.");
+        eq("slow down", Trouble.of(sc, null, "HTTP Error 429: Too Many Requests").stop, true);
+        eq("youtube 404", Trouble.of(null, "HTTP Error 404: Not Found").title, "Not found");
+        eq("search", YouTube.source("some \"words\"").url, "ytsearch20:some words");
+
         eq("name", Exporter.name("{nn} - {artist} - {title}", "", "Aa/Bb", "X.Y.Z.", ""), "Aa_Bb - X.Y.Z");
         eq("name tokens in data", Exporter.name("{artist} - {title}", "", "{title}", "$1 x", ""), "{title} - $1 x");
         eq("reserved", Exporter.safe("CON", 50), "_CON");
@@ -67,6 +172,23 @@ public final class SelfTest {
         eq("auto cut", it.cut(), true);
         it.duration = 300; eq("short not auto cut", it.cut(), false);
 
+        Item web = new Item();
+        web.duration = 1000; web.channel = "Ch"; web.use = "x";
+        web.lists.put("x", new ArrayList<>(List.of(new Mark(30, "A", "1"), new Mark(200, "B", "2"))));
+        eq("intro of a link", Exporter.segments(web, 0).get(0).artist(), "Ch");
+        web.duration = 300;
+        it = web;
+        Exporter.Options o = new Exporter.Options();
+        eq("one file", Exporter.count(it, o), 1);
+        it.duration = 1000; o.full = true;
+        eq("tracks, intro and the mix", Exporter.count(it, o), 4);
+        it.stems.on = true; it.moveStems(true);
+        eq("stems go to the tracks", it.marks().stream().allMatch(x -> x.stems.on) + " " + it.stems.on, "true false");
+        it.moveStems(false);
+        eq("and back", it.stems.on, true);
+        eq("a link is not ticked, a file is", new Item().checked + " " + new Item(java.nio.file.Path.of("x.mp3")).checked, "false true");
+        eq("untouched audio of a link", Exporter.Format.SAME.ext(null) + " " + Exporter.Format.SAME.codec("m4a", java.nio.file.Path.of("a.webm")).get(1) + " " + Exporter.Format.SAME.codec("m4a", java.nio.file.Path.of("a.m4a")).get(1), "m4a aac copy");
+        old();
         stems();
 
         String h = "a".repeat(64);
@@ -78,6 +200,22 @@ public final class SelfTest {
     }
 
     private static java.util.Map<String, String> tag(String album, String artist) { return java.util.Map.of("album", album, "artist", artist); }
+
+    /** The settings of Playlist Archiver come over once, and never replace what was chosen in Mixcarver. */
+    static void old() throws Exception {
+        var root = java.util.prefs.Preferences.userRoot();
+        var from = root.node("mixcarver-selftest-old"); var to = root.node("mixcarver-selftest-new");
+        System.setProperty("mixcarver.old", from.name());
+        try {
+            from.put("recent0", "https://x\n\nX"); from.put("outDir", "D:\\Songs"); from.put("format", "M4A"); from.put("art", "WIDE"); from.put("stems", "SIX"); from.put("dark", "true"); from.putInt("winW", 1300);
+            to.put("outDir", "D:\\Cut"); to.put("dark", "false");
+            Old.bring(to);
+            eq("brought over", to.get("recent0", "").length() + to.get("linkDir", "") + to.get("linkFormat", "") + to.get("linkSquare", "") + to.get("stems", "") + to.get("art", ""), "12D:\\SongsSAMEfalseSIX");
+            eq("own settings stay", to.get("outDir", "") + to.get("dark", "") + to.get("winW", ""), "D:\\Cutfalse");
+            eq("the old app keeps its own", from.get("format", ""), "M4A");
+            from.put("stems", "BEST"); from.put("recent0", "changed"); Old.bring(to); eq("only once", to.get("stems", "") + to.get("recent0", "").startsWith("https"), "SIXtrue");
+        } finally { System.clearProperty("mixcarver.old"); from.removeNode(); to.removeNode(); }
+    }
 
     /** The file side of keeping stem versions apart, with empty stand-in files. */
     static void stems() throws Exception {

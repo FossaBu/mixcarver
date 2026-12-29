@@ -15,7 +15,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 import java.util.function.*;
 
-/** Turns one audio file into tagged copies: a single song, or a mix cut into tracks. The original is never changed. */
+/** Turns one song into tagged files: whole, or a mix cut into tracks. It comes from a link or from a file on this PC, which is never changed. */
 final class Exporter {
     enum Format {
         SAME("Same as the file (no quality loss)"), MP3_320("MP3 320 kbps"), MP3_V0("MP3 V0 (smaller)"), FLAC("FLAC (lossless)");
@@ -23,19 +23,21 @@ final class Exporter {
         Format(String l) { label = l; }
         @Override public String toString() { return label; }
 
-        /** Uncompressed files become FLAC, which sounds identical and can hold tags. */
+        String label(boolean link) { return !link ? label : this == SAME ? "M4A (original AAC audio)" : label; }
+        /** Uncompressed files become FLAC, which sounds identical and can hold tags. source is null for a link. */
         String ext(Path source) {
             if (this == FLAC) return "flac";
             if (this != SAME) return "mp3";
+            if (source == null) return "m4a"; // a link: most sites offer it, and it can hold tags and a cover
             return switch (Media.ext(source)) { case "mp3" -> "mp3"; case "m4a", "aac" -> "m4a"; case "ogg" -> "ogg"; case "opus" -> "opus"; default -> "flac"; };
         }
 
-        List<String> codec(String ext) {
+        List<String> codec(String ext, Path source) {
             return switch (this) {
                 case MP3_320 -> List.of("-c:a", "libmp3lame", "-b:a", "320k");
                 case MP3_V0 -> List.of("-c:a", "libmp3lame", "-q:a", "0");
                 case FLAC -> List.of("-c:a", "flac");
-                case SAME -> ext.equals("flac") ? List.of("-c:a", "flac") : List.of("-c:a", "copy");
+                case SAME -> ext.equals("flac") ? List.of("-c:a", "flac") : ext.equals("m4a") && !Set.of("m4a", "aac").contains(Media.ext(source)) ? List.of("-c:a", "aac", "-b:a", "256k") : List.of("-c:a", "copy");
             };
         }
     }
@@ -71,7 +73,7 @@ final class Exporter {
         }
         List<Seg> out = new ArrayList<>();
         if (!starts.isEmpty() && starts.get(0) > 0)
-            out.add(new Seg(0, 0, starts.get(0), it.artist, "Intro", kept.stream().allMatch(m -> m.on), null));
+            out.add(new Seg(0, 0, starts.get(0), it.by(), "Intro", kept.stream().allMatch(m -> m.on), null));
         for (int i = 0; i < kept.size(); i++) {
             Mark m = kept.get(i);
             out.add(new Seg(i + 1, starts.get(i), i + 1 < kept.size() ? starts.get(i + 1) : null, m.artist, m.title, m.on, m));
@@ -79,38 +81,58 @@ final class Exporter {
         return out;
     }
 
+    /** How long the fades of a track of this length really are. Longer than the track together, they are shortened to fit. */
+    static double[] fades(double in, double out, double length) {
+        double fit = in + out > length ? Math.max(0, length) / (in + out) : 1;
+        return new double[]{in * fit, out * fit};
+    }
+
     /** How many files this will give, counting an intro and the uncut mix. */
     static int count(Item it, Options o) {
         return !o.split || !it.cut() ? 1 : (int) segments(it, o.shift).stream().filter(Seg::on).count() + (o.full ? 1 : 0);
     }
 
+    static Path folder(Options o, Source s) { return s.local ? o.outDir : o.outDir.resolve(s.playlist ? safe(s.title, 90) : "Singles"); }
+
     /**
-     * Writes one file's results. used holds the names taken in this run (and every original, so none is ever overwritten).
+     * Writes one item's results, after downloading it if it is behind a link. used holds the names taken in this run (and every original, so none is ever overwritten).
      * Returns the files in listening order, including any that were already there.
      */
-    static List<Saved> export(Item it, Options o, Set<Path> used, Consumer<String> log, BiConsumer<String, Double> status, BooleanSupplier cancel)
+    static List<Saved> export(Source src, Item it, Ahead ahead, Options o, Set<Path> used, Consumer<String> log, BiConsumer<String, Double> status, BooleanSupplier cancel)
             throws IOException, InterruptedException {
-        status.accept("Reading…", -1.0);
-        if (!Files.isRegularFile(it.file)) throw new IOException("The file is no longer there.");
+        status.accept("Reading details…", -1.0);
+        boolean link = it.file == null;
+        if (link) {
+            if (ahead != null) ahead.await(it);
+            YouTube.ensureDetails(it, cancel);
+        } else if (!Files.isRegularFile(it.file)) throw new IOException("The file is no longer there.");
+        Map<String, String> tags = link ? Map.of("comment", it.link()) : it.tags;
         String type = o.format.ext(it.file), ext = "." + type;
         boolean cut = o.split && it.cut();
+        it.moveStems(cut);
         List<Seg> segs = cut ? segments(it, o.shift) : List.of();
         List<Job> jobs = new ArrayList<>();
-        Path dir = o.outDir;
+        Path dir = folder(o, src);
         String mix = it.mix();
 
         if (cut) {
-            dir = o.outDir.resolve(safe(mix, 90));
+            dir = dir.resolve(safe(mix, 90));
             int last = segs.isEmpty() ? 0 : segs.get(segs.size() - 1).number(), digits = Math.max(2, String.valueOf(last).length());
-            if (o.full) jobs.add(new Job(unique(dir.resolve(safe(mix, 120) + ext), used), 0, null, meta(mix, it.artist, mix, it.artist, it.year, "", it.tags, true, segs, it.duration), true, null));
+            if (o.full) jobs.add(new Job(unique(dir.resolve(safe(mix, 120) + ext), used), 0, null, meta(mix, it.by(), mix, it.by(), it.year, "", tags, true, segs, it.duration), true, null));
             Path td = o.full ? dir.resolve("Tracks") : dir;
             for (Seg s : segs) {
                 if (!s.on()) continue;
                 String name = name(o.pattern, String.format("%0" + digits + "d", s.number()), s.artist(), s.title(), mix);
                 jobs.add(new Job(unique(td.resolve(name + ext), used), s.start(), s.end(),
-                        meta(s.title(), s.artist(), mix, it.artist, it.year, s.number() + "/" + last, it.tags, false, List.of(), 0), false, s.mark()));
+                        meta(s.title(), s.artist(), mix, it.by(), it.year, s.number() + "/" + last, tags, link, List.of(), 0), false, s.mark()));
             }
             if (jobs.stream().allMatch(Job::full)) throw new IOException("Every track in this mix is unticked.");
+        } else if (link) {
+            int width = src.items == null ? 2 : Math.max(2, String.valueOf(src.items.size()).length());
+            String nn = src.playlist ? String.format("%0" + width + "d", it.index) : "", album = !it.album.isBlank() ? it.album : src.album ? src.title : "";
+            List<Seg> ch = it.duration >= Model.LONG ? segments(it, o.shift) : List.of(); // not cutting, but still useful as chapters in long ones
+            jobs.add(new Job(unique(dir.resolve(name(o.pattern, nn, it.artist, it.title, src.title) + ext), used), 0, null,
+                    meta(it.title, it.artist, album, "", it.year, src.album ? it.index + "/" + src.items.size() : "", tags, true, ch, it.duration), false, null));
         } else {
             String no = it.track.replaceFirst("/.*", "").trim();
             String nn = no.matches("\\d{1,4}") ? String.format("%02d", Integer.parseInt(no)) : "";
@@ -124,8 +146,10 @@ final class Exporter {
         else {
             Path tmp = Files.createTempDirectory("mixcarver-");
             try {
+                Path audio = !link ? it.file : it.heard(o.format == Format.SAME) ? it.audio : YouTube.download(it, tmp, o.format == Format.SAME, status, cancel);
+                status.accept(cut ? "Cutting into tracks…" : "Writing file…", -1.0);
                 Map<Job, Path> covers = type.equals("ogg") || type.equals("opus") ? Map.of() : covers(it, todo, o, tmp, status, cancel);
-                write(todo, it.file, covers, o.format, type, tmp, status, cancel);
+                write(todo, audio, covers, o.format, type, it.onlyLook, tmp, status, cancel);
                 o.written += todo.size();
                 log.accept("  Saved " + (todo.size() == 1 ? todo.get(0).out.getFileName() : todo.size() + " files")
                         + (todo.size() < jobs.size() ? " (" + (jobs.size() - todo.size()) + " already there)" : ""));
@@ -152,14 +176,15 @@ final class Exporter {
         if (jobs.stream().anyMatch(j -> j.cover(it).missing(it, j.mark, o.art))) status.accept("Looking up pictures on Deezer…", -1.0);
         jobs.parallelStream().forEach(j -> { if (!cancel.getAsBoolean()) j.cover(it).find(it, j.mark, o.art); });
         if (cancel.getAsBoolean()) throw new InterruptedException("Cancelled");
+        if (it.file == null && o.art != Cover.Mode.NONE) YouTube.art(it);
         Map<Job, Path> out = new HashMap<>();
         Map<byte[], Path> files = new IdentityHashMap<>();
         for (Job j : jobs) {
-            byte[] b = j.cover(it).image(it, j.mark, o.art);
+            byte[] b = j.cover(it).image(it, j.mark, o.art, true);
             if (b == null) continue;
             Path p = files.get(b);
             if (p == null) {
-                byte[] x = o.square ? jpeg(b, true) : b;
+                byte[] x = o.square && crops(it, b) ? jpeg(b, true, it.file == null) : b;
                 files.put(b, p = tmp.resolve("cover" + files.size() + ".jpg"));
                 Files.write(p, x == null ? b : x);
             }
@@ -170,16 +195,40 @@ final class Exporter {
 
     private record Job(Path out, double start, Double end, String meta, boolean full, Mark mark) {
         Cover cover(Item it) { return mark == null ? it.cover : mark.cover; }
+        /** The filter for its fades, or null. */
+        String fade(double total) {
+            if (mark == null || mark.fadeIn <= 0 && mark.fadeOut <= 0) return null;
+            double length = (end != null ? end : total > start ? total : Double.MAX_VALUE) - start;
+            double[] x = fades(mark.fadeIn, mark.fadeOut, length);
+            List<String> l = new ArrayList<>();
+            if (x[0] > 0) l.add("afade=t=in:st=0:d=" + sec(x[0]));
+            if (x[1] > 0 && length < 1e9) l.add("afade=t=out:st=" + sec(length - x[1]) + ":d=" + sec(x[1]));
+            return l.isEmpty() ? null : String.join(",", l);
+        }
+    }
+
+    /** Sound that is changed can't be copied as it is, so it is written again in the same kind, at high quality. */
+    private static List<String> again(String ext) {
+        return switch (ext) {
+            case "mp3" -> List.of("-c:a", "libmp3lame", "-b:a", "320k");
+            case "m4a" -> List.of("-c:a", "aac", "-b:a", "256k");
+            case "ogg" -> List.of("-c:a", "libvorbis", "-q:a", "8");
+            case "opus" -> List.of("-c:a", "libopus", "-b:a", "192k");
+            default -> List.of("-c:a", "flac");
+        };
     }
 
     /** Runs a few ffmpeg processes side by side; each writes to a temporary name first, so no half files are left. */
-    private static void write(List<Job> jobs, Path source, Map<Job, Path> covers, Format f, String ext, Path tmp, BiConsumer<String, Double> status, BooleanSupplier cancel)
+    private static void write(List<Job> jobs, Path source, Map<Job, Path> covers, Format f, String ext, boolean sameAudio, Path tmp, BiConsumer<String, Double> status, BooleanSupplier cancel)
             throws IOException, InterruptedException {
         String ffmpeg = Tools.need("ffmpeg").toString();
         // Cuts in these files would land up to a second off, so their audio is first moved, untouched, into a container with exact times.
         boolean ogg = Set.of("ogg", "opus").contains(Media.ext(source)) && jobs.stream().anyMatch(j -> j.start > 0 || j.end != null);
         Path audio = ogg ? tmp.resolve("exact.mka") : source;
         if (ogg) Tools.run(List.of(ffmpeg, "-loglevel", "error", "-nostdin", "-y", "-i", source.toString(), "-map", "0:a:0", "-c", "copy", audio.toString()), l -> { }, cancel);
+        double whole = 0; // exactly, since a fade out of the last track has to end with the sound
+        if (jobs.stream().anyMatch(j -> j.end == null && j.mark != null && j.mark.fadeOut > 0)) whole = Media.length(audio, cancel);
+        double total = whole;
         ExecutorService ex = Executors.newFixedThreadPool(Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2)));
         AtomicBoolean failed = new AtomicBoolean();
         BooleanSupplier stop = () -> cancel.getAsBoolean() || failed.get();
@@ -204,14 +253,18 @@ final class Exporter {
                     c.addAll(List.of("-map", "0:a:0", "-map_metadata", "1", "-map_metadata:s:a", ext.equals("ogg") || ext.equals("opus") ? "1:g" : "-1", "-map_chapters", "1"));
                     if (cover != null) c.addAll(List.of("-map", "2:v:0", "-c:v", "copy", "-disposition:v:0", "attached_pic",
                             "-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)"));
-                    c.addAll(f.codec(ext));
+                    String fade = j.fade(total);
+                    if (fade != null) c.addAll(List.of("-af", fade));
+                    c.addAll(fade != null && f == Format.SAME ? again(ext) : f.codec(ext, source));
                     if (ext.equals("mp3")) c.addAll(List.of("-id3v2_version", "3"));
                     if (ext.equals("m4a")) c.addAll(List.of("-movflags", "+faststart"));
                     c.add(part.toString());
                     try {
                         Tools.run(c, l -> { }, stop);
                         Files.createDirectories(j.out.getParent());
+                        var before = sameAudio && Files.exists(j.out) ? Files.getLastModifiedTime(j.out) : null; // so its stems still count as up to date
                         Files.move(part, j.out, StandardCopyOption.REPLACE_EXISTING);
+                        if (before != null) Files.setLastModifiedTime(j.out, before);
                     } catch (IOException e) { failed.set(true); throw e; }
                     int k = done.incrementAndGet();
                     status.accept("Writing files… " + k + "/" + jobs.size(), (double) k / jobs.size());
@@ -272,12 +325,18 @@ final class Exporter {
 
     private static String esc(String s) { return s.replaceAll("([=;#\\\\])", "\\\\$1").replaceAll("\\R", "\\\\\n"); }
 
-    /** Re-saves an image as JPEG, optionally cropping to the middle square. */
-    static byte[] jpeg(byte[] raw, boolean square) {
+    /** Whether "Square" is about this picture. For links that is only the site's own one, which has bars or background at the sides. */
+    static boolean crops(Item it, byte[] b) { return it.file != null || b == it.art || b == it.thumb; }
+
+    static byte[] jpeg(byte[] raw, boolean square) { return jpeg(raw, square, false); }
+
+    /** Re-saves an image as JPEG, optionally removing YouTube's letterbox bars and cropping to the middle square. */
+    static byte[] jpeg(byte[] raw, boolean square, boolean bars) {
         try {
             BufferedImage b = ImageIO.read(new ByteArrayInputStream(raw));
             if (b == null) return null;
             int w = b.getWidth(), h = b.getHeight();
+            if (bars && w * 3 == h * 4) { int nh = w * 9 / 16; b = b.getSubimage(0, (h - nh) / 2, w, nh); h = nh; }
             if (square) { int s = Math.min(w, h); b = b.getSubimage((w - s) / 2, (h - s) / 2, s, s); w = h = s; }
             BufferedImage rgb = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
             Graphics2D g = rgb.createGraphics();
@@ -306,7 +365,7 @@ final class Exporter {
 
     static String cue(String file, Item it, List<Seg> segs) {
         StringBuilder b = new StringBuilder();
-        b.append("PERFORMER \"").append(q(it.artist)).append("\"\nTITLE \"").append(q(it.mix())).append("\"\nFILE \"").append(q(file))
+        b.append("PERFORMER \"").append(q(it.by())).append("\"\nTITLE \"").append(q(it.mix())).append("\"\nFILE \"").append(q(file))
                 .append(file.endsWith(".mp3") ? "\" MP3\n" : "\" WAVE\n");
         int i = 1;
         for (Seg s : segs) {
@@ -353,7 +412,7 @@ final class Exporter {
     }
 
     private static String sec(double s) { return String.format(Locale.ROOT, "%.3f", s); }
-    private static String q(String s) { return s == null ? "" : s.replace('"', '\''); }
+    static String q(String s) { return s == null ? "" : s.replace('"', '\''); }
 
     static void deleteTree(Path dir) {
         try (var st = Files.walk(dir)) {

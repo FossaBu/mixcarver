@@ -2,9 +2,9 @@ PLEASE READ BEFORE INSTALLING
 
 WHAT MIXCARVER NEEDS
 
-- WINDOWS 10 OR 11, 64-BIT.
-- FFMPEG, a free program the app offers to download the first time (about 180 MB).
-- NO GRAPHICS CARD is needed to cut and tag files.
+- WINDOWS 10 OR 11, 64-BIT. Links need an internet connection.
+- THREE FREE HELPER PROGRAMS (yt-dlp, FFmpeg and Deno). The app offers to download them the first time. Files on your PC only need FFmpeg.
+- NO GRAPHICS CARD is needed to download, cut and tag.
 
 ONLY IF YOU WANT TO SPLIT SONGS INTO STEMS
 
@@ -15,17 +15,21 @@ ONLY IF YOU WANT TO SPLIT SONGS INTO STEMS
 
 The app shows this again, and asks, before it downloads anything.
 
+Mixcarver is free, unofficial software. It is not made, approved or supported by YouTube, Google or any other site it can read. Site names are trademarks of their owners.
+
 BY INSTALLING IT, YOU AGREE THAT:
 
-1. You are responsible for how you use it. Only use recordings you own, that are free to use, or that you have permission to use. Copyright law differs between countries.
+1. You are responsible for how you use it. Only use music you own, that is free to use, or that you have permission to keep. Copyright law differs between countries.
 
-2. You will not use it to share, sell or publicly play music without permission from the rights holders. This includes stems made from someone else's song.
+2. Each site has its own terms. YouTube's, and those of many other sites, generally do not allow downloading. Using this app may break them, and that is your decision and your risk.
 
-3. The app can download other free software (FFmpeg and, for stems, uv, Python, PyTorch and Demucs) from official sources. It asks first. Each has its own licence, listed in THIRD_PARTY_NOTICES.
+3. You will not use it to share, sell or publicly play music without permission from the rights holders. This includes stems made from someone else's song.
 
-4. Cover art comes from your files unless you choose a Deezer option in the app. Then it sends artist names and track titles to Deezer.
+4. The app can download other free software (yt-dlp, FFmpeg, Deno and, for stems, uv, Python, PyTorch and Demucs) from the projects' official sources. It asks first. Each has its own licence, listed in THIRD_PARTY_NOTICES.
 
-5. The software comes with no warranty. The full licence follows.
+5. Cover art comes from the site the song is on, or from your files, unless you choose a Deezer option in the app. Then it sends artist names and track titles to Deezer.
+
+6. The software comes with no warranty. The full licence follows.
 
 ----------------------------------------------------------------------
 

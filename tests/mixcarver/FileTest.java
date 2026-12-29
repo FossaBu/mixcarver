@@ -41,7 +41,7 @@ public final class FileTest {
         Exporter.Options o = new Exporter.Options();
         o.outDir = dir.resolve("out-" + Media.ext(mix) + "-" + f.name()); o.format = f; o.full = full;
         Set<Path> used = new HashSet<>();
-        List<Path> out = Exporter.export(it, o, used, l -> { }, (a, b) -> { }, () -> false).stream().map(Exporter.Saved::file).toList();
+        List<Path> out = Exporter.export(Source.files(), it, null, o, used, l -> { }, (a, b) -> { }, () -> false).stream().map(Exporter.Saved::file).toList();
         check(what + " files", out.size() == 5, out);
         double sum = 0;
         for (int i = 0; i < out.size(); i++) {
@@ -65,7 +65,7 @@ public final class FileTest {
             check(what + " uncut cue", w.lists.containsKey("Cue sheet"), w.lists.keySet());
         }
         List<String> log = new ArrayList<>();
-        Exporter.export(it, o, new HashSet<>(), log::add, (a, b) -> { }, () -> false);
+        Exporter.export(Source.files(), it, null, o, new HashSet<>(), log::add, (a, b) -> { }, () -> false);
         check(what + " second run skips", log.toString().contains("skipped"), log);
         System.out.println("done " + what);
     }
@@ -120,7 +120,7 @@ public final class FileTest {
         byte[] before = Files.readAllBytes(p);
         Exporter.Options o = new Exporter.Options();
         o.outDir = d; o.pattern = "{artist} - {title}"; o.split = false; // would land exactly on the original
-        List<Path> out = Exporter.export(it, o, new HashSet<>(Set.of(Paths.get(p.toString().toLowerCase(Locale.ROOT)))), l -> { }, (x, y) -> { }, () -> false).stream().map(Exporter.Saved::file).toList();
+        List<Path> out = Exporter.export(Source.files(), it, null, o, new HashSet<>(Set.of(Paths.get(p.toString().toLowerCase(Locale.ROOT)))), l -> { }, (x, y) -> { }, () -> false).stream().map(Exporter.Saved::file).toList();
         check("original untouched", Arrays.equals(before, Files.readAllBytes(p)) && !out.get(0).equals(p), out);
         check("chapters kept", read(out.get(0)).lists.containsKey("Chapters"), out);
         System.out.println(bad == 0 ? "All file checks passed." : bad + " FAILED");

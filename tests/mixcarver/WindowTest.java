@@ -101,23 +101,24 @@ public final class WindowTest {
         if (System.getProperty("mixcarver.settings") == null) throw new IllegalStateException("use test settings");
         Theme.prefs().putBoolean("dark", Boolean.getBoolean("dark")); // -Ddark=true runs all of this in the dark look
         Theme.start();
-        ui(() -> { app = new App(); app.start(List.of(in.resolve("mix.mp3"), in.resolve("one.mp3"), in.resolve("two.mp3"))); app.outDir.setText(out.resolve("saved").toString()); });
-        until("reading", 30, () -> app.itemModel.rows.size() == 3 && app.itemModel.rows.stream().allMatch(i -> i.detailed));
+        ui(() -> { app = new App(); app.start(java.util.stream.Stream.of(in.resolve("mix.mp3"), in.resolve("one.mp3"), in.resolve("two.mp3")).map(Path::toString).toList()); });
+        until("reading", 30, () -> app.current == app.files && app.outDir.getText().length() > 0 && app.itemModel.rows.size() == 3 && app.itemModel.rows.stream().allMatch(i -> i.detailed));
+        ui(() -> app.outDir.setText(out.resolve("saved").toString())); // only now: files have a folder of their own, shown once they are there
         List<Item> r = app.itemModel.rows;
-        click(app.files, 0, 2, 0);
+        click(app.items, 0, 2, 0);
         ui(() -> check("paste", app.useText(r.get(0), "0:00 Daft Punk - One More Time\n0:20 Portishead - Glory Box\n0:40 Massive Attack - Teardrop", "Pasted"), true));
-        check("one file per track", app.saveBtn.getText(), "Save 5 files");
-        ui(() -> app.fullBox.doClick()); check("and the uncut mix", app.saveBtn.getText(), "Save 6 files"); ui(() -> app.fullBox.doClick());
+        check("one file per track", app.downloadBtn.getText(), "Save 5 files");
+        ui(() -> app.fullBox.doClick()); check("and the uncut mix", app.downloadBtn.getText(), "Save 6 files"); ui(() -> app.fullBox.doClick());
 
         // selecting: dragging does nothing, Shift and Ctrl do
         drag(app.songs, 0, 2, 6); check("drag", rows(app.songs), "[0]");
         click(app.songs, 2, 6, java.awt.event.InputEvent.SHIFT_DOWN_MASK); check("shift", rows(app.songs), "[0, 1, 2]");
         click(app.songs, 1, 6, java.awt.event.InputEvent.CTRL_DOWN_MASK); check("ctrl", rows(app.songs), "[0, 2]");
-        drag(app.files, 0, 2, 2); check("drag files", rows(app.files), "[0]");
+        drag(app.items, 0, 2, 2); check("drag files", rows(app.items), "[0]");
 
         ui(() -> { Rectangle b = app.songs.getCellRect(0, 0, true); app.songs.dispatchEvent(new java.awt.event.MouseEvent(app.songs, 501, 1, java.awt.event.InputEvent.BUTTON3_DOWN_MASK, b.x + 9, b.y + 9, 1, true, 3)); MenuSelectionManager.defaultManager().clearSelectedPath(); });
         check("right click leaves the tick", r.get(0).marks().get(0).on, true);
-        click(app.songs, 0, 0, 0); check("untick both selected", app.saveBtn.getText(), "Save 3 files"); click(app.songs, 0, 0, 0); check("tick", app.saveBtn.getText(), "Save 5 files");
+        click(app.songs, 0, 0, 0); check("untick both selected", app.downloadBtn.getText(), "Save 3 files"); click(app.songs, 0, 0, 0); check("tick", app.downloadBtn.getText(), "Save 5 files");
 
         // a click on the stems button switches it on and off
         click(app.songs, 1, 7, 0);
@@ -135,21 +136,21 @@ public final class WindowTest {
         until("find art box", 5, () -> dialog() != null); Thread.sleep(200); shot(dialog(), "findart");
         ui(() -> button(dialog(), "Find art").doClick());
         until("all art", 40, () -> app.itemStatus.getText().equals("Found art for 4 of 4 songs"));
-        check("files kept their cover", r.get(1).cover.image(r.get(1), null, app.mode()) == r.get(1).art, true);
+        check("files kept their cover", r.get(1).cover.image(r.get(1), null, app.mode(), true) == r.get(1).art, true);
         ui(() -> { r.get(1).artist = "Portishead"; r.get(1).title = "Roads"; app.findArt(app.everySong(), Cover.Mode.RELEASE, true); });
         until("replacing", 40, () -> app.artBtn.isEnabled());
-        check("cover replaced", r.get(1).cover.image(r.get(1), null, app.mode()) != r.get(1).art, true);
+        check("cover replaced", r.get(1).cover.image(r.get(1), null, app.mode(), true) != r.get(1).art, true);
         System.out.println(app.itemStatus.getText());
         ui(() -> { for (Item i : r) i.cover.pick = Cover.Pick.AUTO; r.get(1).artist = "X"; r.get(1).title = "One"; });
         until("Deezer", 40, () -> r.get(0).marks().stream().noneMatch(m -> m.cover.missing(r.get(0), m, Cover.Mode.RELEASE)));
-        check("three pictures", r.get(0).marks().stream().map(m -> m.cover.image(r.get(0), m, Cover.Mode.RELEASE)).filter(b -> b != null).distinct().count(), 3);
+        check("three pictures", r.get(0).marks().stream().map(m -> m.cover.image(r.get(0), m, Cover.Mode.RELEASE, true)).filter(b -> b != null).distinct().count(), 3);
         Thread.sleep(800); shot(app.frame, "window");
         click(app.songs, 2, 1, 0);
         until("preview", 5, () -> dialog() != null); Thread.sleep(400); shot(dialog(), "preview");
         ui(() -> app.pictures.large.setVisible(false));
 
         // both single files at once: all their songs on the right, the bar changes both
-        click(app.files, 1, 2, 0); click(app.files, 2, 2, java.awt.event.InputEvent.SHIFT_DOWN_MASK);
+        click(app.items, 1, 2, 0); click(app.items, 2, 2, java.awt.event.InputEvent.SHIFT_DOWN_MASK);
         check("songs of two files", app.songModel.getRowCount(), 2);
         ui(() -> app.allBtn.doClick());
         click(app.songs, 0, 7, 0);
@@ -157,12 +158,12 @@ public final class WindowTest {
         ui(() -> { pickIn(0, Stems.Kind.FOUR); pickIn(1, Stems.Quality.NORMAL); pickIn(2, Stems.Format.FLAC); });
         check("both changed", r.get(1).stems.recipe.brief() + r.get(2).stems.recipe.brief(), "4 stems · FLAC4 stems · FLAC");
         check("mix kept its own", r.get(0).marks().get(1).stems.recipe.brief(), "Drums, Guitar · High · WAV 24-bit");
-        click(app.files, 2, 0, 0); // only stems for the last one
-        check("ticks", r.get(1).checked + " " + r.get(2).checked, app.files.getSelectedRowCount() > 1 ? "false false" : "true false");
+        click(app.items, 2, 0, 0); // only stems for the last one
+        check("ticks", r.get(1).checked + " " + r.get(2).checked, app.items.getSelectedRowCount() > 1 ? "false false" : "true false");
         ui(() -> { r.get(1).checked = true; r.get(2).checked = false; app.stemsChanged(); });
-        check("button", app.saveBtn.getText(), "Save 4 files, split 3 songs");
+        check("button", app.downloadBtn.getText(), "Save 4 files, split 3 songs");
         shot(app.frame, "two");
-        SwingUtilities.invokeLater(() -> app.saveBtn.doClick());
+        SwingUtilities.invokeLater(() -> app.downloadBtn.doClick());
         finish("Saved 4 files and split 3 songs into stems.");
         Thread.sleep(200); shot(dialog(), "finished"); close();
         System.out.println(tree(out) + "\n--- next to the originals\n" + tree(in));
@@ -172,10 +173,10 @@ public final class WindowTest {
             check("a different cover in every track", sizes.size() + " " + sizes.contains(0), "3 false");
         }
 
-        SwingUtilities.invokeLater(() -> app.saveBtn.doClick());
+        SwingUtilities.invokeLater(() -> app.downloadBtn.doClick());
         finish("Nothing new to do: everything was already saved."); close();
         ui(() -> r.get(1).stems.recipe = new Stems.Recipe(Stems.Kind.FOUR, List.of("Vocals"), Stems.Quality.HIGH, Stems.Format.FLAC));
-        SwingUtilities.invokeLater(() -> app.saveBtn.doClick());
+        SwingUtilities.invokeLater(() -> app.downloadBtn.doClick());
         until("question", 30, () -> dialog() != null);
         ui(() -> button(dialog(), "Keep both").doClick());
         finish("Split 1 song into stems."); close();
@@ -190,9 +191,9 @@ public final class WindowTest {
         SwingUtilities.invokeLater(() -> radio(dialog(), "Always the processor").doClick());
         until("processor", 5, () -> Stems.processorOnly); Thread.sleep(200); shot(app.frame, "processor");
         ui(() -> { radio(dialog(), "Automatic").doClick(); button(dialog(), "Close").doClick(); });
-        ui(() -> app.allFilesBtn.doClick());
-        check("select all files", app.files.getSelectedRowCount() + " " + app.allFilesBtn.isVisible() + " " + app.detailHead.getText(), app.itemModel.rows.size() + " true " + app.itemModel.rows.size() + " files selected");
-        ui(() -> app.frame.setSize(App.MIN_W, App.MIN_H)); click(app.files, 0, 2, 0); Thread.sleep(500); shot(app.frame, "small");
+        ui(() -> app.allSongsBtn.doClick());
+        check("select all files", app.items.getSelectedRowCount() + " " + app.allSongsBtn.isVisible() + " " + app.detailHead.getText(), app.itemModel.rows.size() + " true " + app.itemModel.rows.size() + " songs selected");
+        ui(() -> app.frame.setSize(App.MIN_W, App.MIN_H)); click(app.items, 0, 2, 0); Thread.sleep(500); shot(app.frame, "small");
         System.out.println(bad == 0 ? "Window test passed." : bad + " FAILED");
         System.exit(0);
     }

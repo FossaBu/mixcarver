@@ -5,7 +5,7 @@ import mixcarver.Model.Mark;
 import java.util.*;
 import java.util.regex.*;
 
-/** Finds tracklists in free text (text files, pasted lists) and tidies up titles. */
+/** Finds tracklists in free text (descriptions, comments, pasted lists) and tidies up titles. */
 final class Timestamps {
     private Timestamps() { }
 
@@ -18,7 +18,7 @@ final class Timestamps {
 
     /**
      * Returns the tracks listed in the text, or an empty list if it isn't a tracklist.
-     * Lists of track lengths ("Song 3:45") are understood too when they add up to the length of the file.
+     * Lists of track lengths ("Song 3:45") are understood too when they add up to the length of the recording.
      */
     static List<Mark> parse(String text, double duration, String defaultArtist) {
         if (text == null) return List.of();
@@ -84,6 +84,16 @@ final class Timestamps {
         return new String[]{s.substring(0, m.start()).trim(), s.substring(m.end()).trim()};
     }
 
+    private static final Pattern NOISE = Pattern.compile(
+            "\\s*[(\\[](?:official|lyrics?|visuali[sz]er|audio|hd|hq|4k|music video|video)(?:\\s+(?:music|lyrics?|video|audio|visuali[sz]er|hd|hq|4k|version))*[)\\]]",
+            Pattern.CASE_INSENSITIVE);
+
+    /** Removes "(Official Video)" style tags, but keeps "(Live)", "(Remix)" and so on. */
+    static String tidyTitle(String s) {
+        String r = NOISE.matcher(s).replaceAll("").trim();
+        return r.isEmpty() ? s : r;
+    }
+
     static String clean(String s) {
         s = s.replaceAll("[\\u200B-\\u200F\\u202A-\\u202E\\uFEFF]", "").replace('\u00A0', ' ');
         s = s.replaceAll("\\(\\s*\\)|\\[\\s*]|\\{\\s*}|<\\s*>", " ").trim();
@@ -114,12 +124,6 @@ final class Timestamps {
         return out;
     }
 
-    /** 3:20, or 3:20.50 when it is not a whole second. */
-    static String show(double s) {
-        long h = Math.round(s * 100);
-        return Exporter.hms(h / 100) + (h % 100 == 0 ? "" : String.format(java.util.Locale.ROOT, ".%02d", h % 100));
-    }
-
     /** Typed times: 1:03:20, 63:20, 63:20.5, or a bare number of minutes. Null if it isn't a time. */
     static Double parseTime(String s) {
         String[] p = s.trim().split(":");
@@ -129,5 +133,14 @@ final class Timestamps {
             if (p.length == 1) v *= 60;
             return v < 0 || Double.isNaN(v) || Double.isInfinite(v) ? null : v;
         } catch (NumberFormatException e) { return null; }
+    }
+
+    /** 3:20, or 3:20.50 when it is not a whole second. */
+    /** 1.5 or 2, never 2.0. */
+    static String plain(double x) { return x == Math.rint(x) ? String.valueOf((long) x) : String.valueOf(x); }
+
+    static String show(double s) {
+        long h = Math.round(s * 100);
+        return Exporter.hms(h / 100) + (h % 100 == 0 ? "" : String.format(java.util.Locale.ROOT, ".%02d", h % 100));
     }
 }

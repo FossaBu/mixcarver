@@ -5,33 +5,46 @@
   </picture>
 </h1>
 
-**A graphical front end for FFmpeg and Demucs, with mix cutting, tagging and cover art built in.**
+**A graphical front end for yt-dlp, FFmpeg and Demucs, with mix cutting, tagging and cover art built in.**
 
-Windows app that cuts long mixes into separate tagged tracks, and splits songs into stems (vocals, drums, bass and more).
+Windows app that saves playlists, albums and songs you have the right to keep, cuts long mixes into separate tagged tracks, and splits songs into stems (vocals, drums, bass and more). It works with links and with audio files you already have. It reads links from YouTube, YouTube Music and [several other music sites](#sites) through [yt-dlp](https://github.com/yt-dlp/yt-dlp), and makes stems with [Demucs](https://github.com/adefossez/demucs).
+
+> **Playlist Archiver is now part of Mixcarver.** From version 2, one app does both jobs. See [Coming from Playlist Archiver](#coming-from-playlist-archiver).
+
+> **Unofficial.** Not made, approved or supported by YouTube, Google or any other site it can read. Only download music you have the right to keep. YouTube's terms, and those of many other sites, generally don't allow downloading, and how you use this app is your responsibility.
 
 ## What it does
-![The three steps: add your files, paste the track list, save](docs/overview.png)
+**Ticked** songs get saved. **Tracks and stems** is optional: it shows only the songs you click (highlighted), so you can cut a mix into tracks or split songs into stems.
+
+![The Mixcarver window in four steps: add music, tick to save, select songs to cut or split them, save](docs/overview.png)
 
 ### Cut a long mix into tracks
-Paste a track list, load a `.cue` file, or use the chapters already in the file.
+It uses the timestamps that come with the mix, a `.cue` file, or a track list you paste in. If there is none, play the mix in the app and mark the cuts by ear.
 
 ![A long mix cut into six tracks at their start times](docs/cut.png)
 
-### Split songs into stems
-Get the vocals, drums, bass and the rest as separate files, and keep only the ones you want.
+![Listen and cut: the mix shown as sound waves. Drag the play line to hear it, zoom in, and press Cut here](docs/listen.png)
 
-![The stem options, and one song split into vocals, drums, bass and other](docs/stems.png)
+### Split songs into stems
+Get the vocals, drums, bass and the rest as separate files. Each song can have its own settings.
+
+![Choosing which parts of a song to keep, with vocals, drums, bass and other each as its own file](docs/stems.png)
 
 ### Give each track its own cover
 Use your own picture, search Deezer, or keep the original.
 
 ![Clicking a track's cover opens it large, with buttons to change it](docs/covers.png)
 
+### Easy troubleshooting
+If a link won't load, select it to see the reason and what to try next.
+
+![A link that failed, with the reason and what to do next](docs/links.png)
+
 <sub>Music and covers shown: songs from *Ashes* and *The Shade From Our Trees* by [Josh Woodward](https://www.joshwoodward.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). For these pictures, six of the songs were joined into one mix and "Let It In" was split into stems. Josh Woodward isn't connected with this app.</sub>
 
 ## Requirements
 
-> **Windows 10 or 11, 64-bit. No graphics card is needed to cut and tag files.**
+> **Windows 10 or 11, 64-bit. Links need an internet connection. No graphics card is needed to download, cut and tag.**
 >
 > **Stems are optional, and need more:**
 > - **Extra download: 2 to 3 GB with an NVIDIA card, about 300 MB without**
@@ -51,48 +64,91 @@ The normal times were measured. The others are worked out from 1-minute tests. A
 
 Older NVIDIA cards get a PyTorch version that still supports them, but only an RTX 3090 has been tested. If the card can't do it, the app carries on with the processor.
 
+Downloading takes roughly 4 to 8 seconds a song, depending on your connection. A 12-song album took about 45 seconds on both computers.
+
 ## Install
 Download the latest `Mixcarver-Setup` from this page's **Releases** and run it. Java is included.
 The installer isn't code-signed, so Windows SmartScreen may warn you about it.
 
-The first time you add files, the app offers to get `ffmpeg` (about 180 MB). You can also press **Get ffmpeg** at the top right. The app looks for `ffmpeg` in `%USERPROFILE%\.mixcarver\tools`, then in a `tools` folder next to the app, then on the `PATH`. Downloads come from GitHub and are checked against their published SHA-256.
+## Run
+Use the Start menu shortcut. If you built it yourself, double-click `dist\Mixcarver.vbs`. Java is bundled. If something goes wrong, `dist\Mixcarver.bat` shows the error output.
 
-## Use
-1. **Files**: add audio files or whole folders, or drop files, folders and `.cue` sheets anywhere on the window. It reads MP3, M4A, AAC, FLAC, WAV, AIFF, OGG and OPUS.
-2. **Songs and stems**: select a file to see its songs: every track of a mix, or the file itself. Double-click an artist, title or start time to change it, and click a picture to see it large.
-3. Press **+ Stems** on any song you want split.
-4. Choose the format and press **Save**. Your original files are never changed.
-
-**Dark theme** at the top right switches between a light and a dark look. The installer asks which one to start with.
+**Dark theme** at the top right switches between a light and a dark look. The installer asks which one to start with, and dark is selected unless you already use light.
 
 ![The app in its light and dark theme](docs/theme.png)
 
+For links, the app uses three helper programs: `yt-dlp`, `ffmpeg` and `deno`. For files on your PC it only needs `ffmpeg`. It looks for them in this order:
+1. `%USERPROFILE%\.mixcarver\tools`, where the app installs its own copies
+2. a `tools` folder next to the app
+3. the folders of Playlist Archiver and Stacher, if you have them (these copies are used but never changed)
+4. for `ffmpeg` only, the `PATH`
+
+If any are missing, the app offers to download them when you first add a link (about 265 MB in all) or a file (`ffmpeg` alone, about 200 MB). You can also press **Download engine** at the top right. Once they are there, that button says **Update engine** and fetches the latest yt-dlp. Files come from the projects' official GitHub releases and are checked against their published SHA-256.
+
+**If downloads start failing, press Update engine first.** Sites change often, and yt-dlp releases follow.
+
+## Use
+1. **Links and files**: paste a playlist, album, song or channel link, or type words to search, and press Enter. A link to a song *inside* a playlist loads the playlist with only that song ticked.
+   For music you already have, press **Add files** or **Add folder**, or drop files, folders and `.cue` sheets anywhere on the window. It reads MP3, M4A, AAC, FLAC, WAV, AIFF, OGG and OPUS. They appear together as *Files on this PC*. Your original files are never changed.
+2. **Songs**: tick what you want. *Only selected* unticks everything else. Select one or more to see their tracks.
+3. **Tracks and stems**: double-click an artist, title or start time to change it, and click a picture to see it large. A mix shows the tracks it will be cut into: untick the ones you don't want. Press **+ Stems** on any song you want split.
+4. Choose the format and press **Download** or, for files, **Save**.
+
+The save folder, format and *Square* are remembered separately for links and for files.
+
+### Keeping your work
+Your files, ticks, edits, cuts and stem choices are saved every few seconds, so they come back after a crash. That includes cuts you are still making in *Listen and cut*, which come back as *Recovered cuts*.
+
+When you close the app, it asks whether to keep your work for next time or clear it. Clearing also deletes the songs that were downloaded for *Listen and cut*. It says how many there are and how much space they take. Your links stay in the list, and your own files and everything you have saved stay on your PC. *When closing*, at the bottom right, sets one answer for every time. The work is kept in `%USERPROFILE%\.mixcarver\session`, and only one open window at a time can keep it.
+
 ### Cutting mixes
-Timestamps are taken from chapters in the file, a `.cue` sheet, or a `.txt` file with the same name.
-- *Paste timestamps* accepts most tracklist layouts, including lists of track lengths that add up to the whole file.
-- *Load .cue* reads a cue sheet or text file from anywhere.
-- *Swap artist/title* fixes lists written as "Title - Artist".
+- For links, timestamps are taken from the description or the video's chapters, whichever lists more tracks. For videos over 10 minutes with neither, the top comments are searched.
+- For files, they are taken from chapters in the file, a `.cue` sheet, or a `.txt` file with the same name.
+- *Paste timestamps* accepts most tracklist layouts, including lists of track lengths that add up to the whole length.
+- *Listen and cut* is for mixes without a track list. It plays the mix and shows its sound as a picture. Press **Cut here** (or M) where a new track starts, then drag a cut or use the 0.1 second buttons to fine-tune it, and type the names.
+  - **Play** goes on through all the cuts. **Play this track** plays only the selected track and stops at the next cut. A click in the picture plays on from there.
+  - Drag the play line to hear where you are. This pauses playing. The music keeps its own pitch however slowly or fast you drag, and dragging backwards plays it in reverse. Very fast drags play short stretches of it instead. When you stop moving, the sound stops too, even with the button still down.
+  - Zoom the lower picture with the mouse wheel or the Zoom buttons, from 10 minutes down to 2 seconds. Drag the grip under it to make it taller.
+  - Tick *Fade in* or *Fade out* and set the seconds to fade the selected tracks. **Same for every track** fades them all. You hear the fades when you play the mix, and the picture shows them. **Play the fade out** plays only that part of a track. With *Same as the file* or *M4A*, tracks with a fade are encoded once more at high quality, because sound that changes can't be copied as it is. The others are still copied without loss.
+  - *Speed* plays from half to four times as fast at the same pitch. It doesn't change what is saved.
+  - Nothing is streamed: a song from a link is downloaded in full first, and saving uses that same download. It is kept, so it isn't downloaded again the next time, until you choose **Clear** when closing the app. While this window is open, it also uses about 170 MB of disk space for each hour of sound.
+- *More > Load a .cue or text file* reads a cue sheet from your PC.
+- *More > Swap artist and title* fixes lists written as "Title - Artist".
 - *Shift cuts* moves every cut by a number of seconds.
-- Files over 10 minutes with two or more timestamps are cut automatically. Tick *Cut into tracks* to override this.
+- Anything over 10 minutes with two or more timestamps is cut automatically. Shorter ones aren't, because songs often have chapters such as "Chorus". Tick *Cut into tracks* to override this.
 - Anything before the first timestamp is saved as `00 - Intro`.
 
 ### Cover art
-- **The file's own cover** is the default. Nothing is looked up.
-- **Artist photo** or **Release cover** finds a picture on [Deezer](https://www.deezer.com) for every track of a mix, and for files that have no cover. This sends artist names and titles to deezer.com. Pictures are kept in `%USERPROFILE%\.mixcarver\pictures`.
-- **Find art for all songs** searches for every song in every file on the list at once. It can also replace covers the files already have.
+- **Original cover** is the picture from the song's page, or the one inside the file.
+- **Square** cuts the sides off pictures that aren't square. It starts switched on for links and off for files.
+- **Artist photo** or **Release cover** finds a picture on [Deezer](https://www.deezer.com) for every song and every track of a mix, and falls back to the original. Files that have a cover keep it. This sends artist names and titles to deezer.com. Pictures are kept in `%USERPROFILE%\.mixcarver\pictures`.
+- **Find art for all songs** searches for everything on the list at once. It can also replace covers the files already have.
 - Click a picture to see it large, choose your own image or search again. The up and down keys step through the songs.
 
 ### Formats
+For links:
+- **MP3 320** and **MP3 V0** are converted from the best audio the site offers. YouTube's is roughly 130-160 kbps and other sites are often similar, so 320 doesn't add quality.
+- **M4A** keeps AAC audio untouched, even when cutting. YouTube, SoundCloud and Mixcloud offer it. Anything else is converted.
+
+For files:
 - **Same as the file** copies the audio untouched, even when cutting. WAV, AIFF and FLAC are saved as FLAC, which sounds identical.
 - **MP3 320**, **MP3 V0** and **FLAC** convert it. Converting a compressed file to FLAC doesn't improve it.
 - OGG and OPUS files are saved without cover art.
 
+## Output
+- Playlists and albums: `<Save to>\<Playlist>\01 - Artist - Title.mp3`. A complete download also gets an `.m3u8`.
+- Single songs from links: `<Save to>\Singles\`
+- Files: `<Save to>\Artist - Title.mp3`, with the track number first if the file has one.
+- Mixes: their own folder, one file per track. *Also keep the uncut mix* adds the whole file with chapters and a `.cue`, and puts the tracks in `Tracks\`.
+
+Running a playlist again only fetches what is new, unless *Skip files already saved* is off. Songs you edited are always saved again.
+
 ## Stems
-The **+ Stems** button on each song is separate from the tick that saves it, so you can save twenty tracks and split three.
-- *Select all* under the file list shows every file here at once.
-- Select one or more songs (hold Shift or Ctrl, or press *Select all*) and set the type, quality, format and the parts to keep underneath. A change applies to every selected song that has stems on.
+The **+ Stems** button on each song is separate from the tick that saves it, so you can save twenty songs and split three.
+- *Select all* under the song list shows every song here at once.
+- Select one or more (hold Shift or Ctrl, or press *Select all*) and set the type, quality, format and the parts to keep underneath. A change applies to every selected song that has stems on.
 - To treat songs differently, select them separately.
-- To split a file without saving a copy, untick the file and leave its stems on. The stems go next to the original.
+- To split a file on this PC without saving a copy, untick it and leave its stems on. The stems go next to the original.
 - **Runs on** shows whether your graphics card or the processor does the work. Click it to check again after changing hardware, or to choose the processor.
 
 Types:
@@ -107,28 +163,66 @@ If a song already has stems made with a different quality or model, the app asks
 - *Replace* overwrites the old files.
 - *Skip* leaves the existing stems alone.
 
-Very long files need a lot of memory (about 7 GB for 20 minutes), so the app skips any that won't fit. Cut them into tracks first.
+Stems are saved in a `Stems` folder next to the song. Each file is named after its song: `01 - Artist - Title (Vocals).flac`. An album's stems are all in one folder. Choose *Folder per song* to give each song its own, or *Folder per stem* to sort them into folders such as `Album - Artist (Vocals)` and `Album - Artist (Instrumental)`. Each of those folders also gets a `.cue` file, which plays that stem of every song in order. Changing this moves the stems you already have the next time you save those songs. `stems.txt` there records the settings used. Stems from older versions are renamed then too. Very long files need a lot of memory (about 7 GB for 20 minutes), so the app skips any that won't fit. Cut them into tracks first.
 
 This uses [Demucs](https://github.com/adefossez/demucs), an add-on the app installs into `%USERPROFILE%\.mixcarver\stems` the first time you ask for stems, with its own private Python. Each model is fetched when first used. If another app has already installed the same add-on in your user folder, Mixcarver uses that copy. To remove it, delete the `stems` folder.
 
 The Demucs code is MIT licensed, but its makers say the licence of the trained models is unclear. Check before using stems commercially.
 
-## Output
-- Songs: `<Save to>\Artist - Title.mp3`, with the track number first if the file has one.
-- Mixes: a folder of their own, one file per track, with an `.m3u8` playlist. *Also save the uncut mix* adds the whole file with chapters and a `.cue`, and puts the tracks in `Tracks\`.
-- Stems: a `Stems` folder next to the song. Each file is named after its song: `01 - Artist - Title (Vocals).flac`. An album's stems are all in one folder. Choose *Folder per song* to give each song its own, or *Folder per stem* to sort them into folders such as `Album - Artist (Vocals)` and `Album - Artist (Instrumental)`. Changing this moves the stems you already have the next time you save those songs. `stems.txt` there records the settings used. Stems from older versions are renamed then too.
+## Sponsor messages
+Sponsor messages spoken in a mix are part of the audio. Untick them, or cut around them, in the track list.
 
-*Skip files already saved* leaves finished files and stems alone, except for songs you have edited since.
+## Sites
+| Site | What works |
+|---|---|
+| YouTube, YouTube Music | Songs, playlists, albums, mixes, channels and search |
+| SoundCloud | Songs, sets and artist pages. Some songs are previews or locked |
+| Bandcamp | Songs and albums, as the stream the page plays |
+| Mixcloud | Shows, playlists and user pages |
+| Internet Archive | Recordings and concerts, in the best quality offered |
+| Audius | Songs. Playlists couldn't be read when last tested |
+| HearThis.at | Songs |
+
+- **Other sites** can be tried, and the app says when it hasn't been tested with one. When last tested, in December 2026, Vimeo asked for a sign-in and yt-dlp couldn't read Audiomack.
+- **Spotify, Apple Music, Tidal, Deezer, Amazon Music and similar** lock their music with copy protection. The app doesn't unlock it.
+- **Previews** are marked and left unticked, so a 30-second clip isn't mistaken for the song.
+- Some sites leave song names out of their lists. The app shows a name made from the link, and fills in the real one shortly after, for the first 200 songs.
+- Timestamps are read from chapters and descriptions. Only YouTube comments are searched.
+
+## Coming from Playlist Archiver
+The first time Mixcarver 2 starts, it brings over Playlist Archiver's recent links, save folder, format and stem options. What you had already chosen in Mixcarver stays. It also uses the helper programs and the stems add-on Playlist Archiver installed, so nothing is downloaded twice.
+
+You can then uninstall Playlist Archiver. Keep its folder `%USERPROFILE%\.playlist-archiver` (or `.ytmusic-archiver`), because the stems add-on may be in there.
+
+## Limits
+- The app doesn't sign in, so it can't see lists that belong to your account: Liked Music, private playlists, and lists YouTube Music makes for you, such as My Supermix. Save the songs to a playlist of your own, set it to Unlisted, and use that link.
+- A link to a song inside such a list adds just that song. Press *Why?* to see the reason.
+- Members-only and age-restricted videos need a sign-in too.
+- If a link can't be loaded, select it to see why and what to do.
+- Endless mixes load their first 50 songs.
 
 ## Build
 - `build.bat` compiles with the Android Studio JDK (or `%JAVA_HOME%`) into `dist\`.
 - `build-installer.bat` also makes `release\Mixcarver-Setup-<version>.exe` with Inno Setup 6.
-- `test.bat` runs the offline checks. `WindowTest` and `StemInstall` in `tests\` split real songs, and `StemInstall` downloads the add-on.
+- `test.bat` runs the offline checks. If `ffmpeg` is installed in the app, it also cuts files in every format and listens to the result. `Live`, `LinksTest`, `LinkWindowTest`, `CutterTest`, `SheetTest`, `OneTrack`, `SessionTest`, `SitesTest`, `StemsLive`, `StemInstall` and `WindowTest` in `tests\` do real downloads or installs.
 
-## Your responsibility
-Only use recordings you own, that are free to use, or that you have permission to use. Mixcarver doesn't download music or remove copy protection, and this repository contains no music.
+## How it relates to yt-dlp
+Mixcarver is a window around [yt-dlp](https://github.com/yt-dlp/yt-dlp), a widely used open-source project that does all the reading and fetching of online audio. The app adds the song list, tag editing, cutting and stem splitting. It is not affiliated with yt-dlp, and yt-dlp is not included here: the app fetches the official release when you ask it to.
 
-If something **in this repository** concerns you, please open an issue saying what it is and what you would like changed.
+The app and this repository:
+- contain and host no music, and link to none
+- do not decrypt or remove DRM
+- do not ask for an account, password or browser cookies
+- do not include or need an ad blocker
+
+It is meant for things you may lawfully save, such as your own uploads, Creative Commons and public domain recordings, and music whose owner allows it.
+
+**Background.** In 2020 GitHub removed youtube-dl, the project yt-dlp grew out of, after a claim that it circumvented copy protection. GitHub later [put it back](https://github.blog/news-insights/policy-news-and-insights/standing-up-for-developers-youtube-dl-is-back/), concluding that the allegations did not establish a violation of the law. The [Electronic Frontier Foundation's letter](https://github.com/github/dmca/blob/master/2020/11/2020-11-16-RIAA-reversal-effletter.pdf) sets out the technical reasons. That was GitHub's decision about that project under US law. It was not a court ruling, it does not cover other countries, and it does not give anyone permission to copy music.
+
+## Rights holders
+This project hosts no music, and has no wish to infringe anyone's rights. If something **in this repository** concerns you, please open an issue saying what it is and what you would like changed. Reasonable requests will be dealt with promptly.
 
 ## Licence
-The app's own code is under the [MIT licence](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the projects it builds on, above all [FFmpeg](https://ffmpeg.org) and [Demucs](https://github.com/adefossez/demucs).
+The app's own code is under the [MIT licence](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the projects it builds on, above all [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org) and [Demucs](https://github.com/adefossez/demucs).
+
+"YouTube" and "YouTube Music" are trademarks of Google LLC. Other site names belong to their owners.
