@@ -103,6 +103,40 @@ class Grid extends JTable {
         };
     }
 
+    /** The button to hear how a song starts. */
+    enum Play { NONE, READY, LOADING, PLAYING }
+
+    static TableCellRenderer play() {
+        class Sign extends JComponent {
+            Play now; boolean hot;
+            @Override protected void paintComponent(Graphics g0) {
+                Graphics2D g = Ui.smooth(g0);
+                g.setColor(getBackground()); g.fillRect(0, 0, getWidth(), getHeight());
+                if (now == Play.NONE) return;
+                int x = getWidth() / 2, y = getHeight() / 2;
+                if (now == Play.LOADING) { // a ring that turns once a second
+                    g.setStroke(new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    Color c = Ui.MUTED;
+                    g.setColor(new Color(c.getRed(), c.getGreen(), c.getBlue(), 70)); g.drawOval(x - 8, y - 8, 16, 16);
+                    g.setColor(Ui.ACCENT); g.drawArc(x - 8, y - 8, 16, 16, 90 - (int) (System.nanoTime() / 1_000_000 % 1000 * 360 / 1000), -100);
+                    return;
+                }
+                if (hot || now != Play.READY) { g.setColor(now == Play.READY ? Ui.SELECT : Ui.MINT); g.fillOval(x - 12, y - 12, 24, 24); }
+                g.setColor(now != Play.READY ? Ui.ON_MINT : hot ? Ui.NAVY : Ui.MUTED);
+                if (now == Play.READY) g.fillPolygon(new int[]{x - 4, x - 4, x + 6}, new int[]{y - 6, y + 6, y}, 3);
+                else g.fillRect(x - 4, y - 4, 9, 9);
+            }
+        }
+        Sign s = new Sign();
+        return (t, v, sel, foc, r, c) -> {
+            s.now = (Play) v;
+            s.hot = t instanceof Grid g && g.hoverRow == r && g.hoverCol == c;
+            s.setBackground(back(t, sel, r));
+            s.setToolTipText(s.now == Play.NONE ? null : s.now == Play.READY ? "Hear the first " + Taste.SECONDS + " seconds" : s.now == Play.LOADING ? "Getting the first " + Taste.SECONDS + " seconds. Click to cancel" : "Click to stop");
+            return s;
+        };
+    }
+
     record Chip(boolean on, String text) { }
 
     /** Looks like the button it is: an outline to add stems, a filled one when they are on. */

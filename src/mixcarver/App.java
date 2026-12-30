@@ -395,12 +395,14 @@ public final class App extends Ui implements StemsBar.Host {
     }
 
     JComponent itemPanel() {
-        items = new Grid(itemModel, Set.of(0, 1), (r, c, e) -> {
+        items = new Grid(itemModel, Set.of(0, 1, 4), (r, c, e) -> {
             Item it = itemModel.rows.get(r);
+            if (c == 4) { taste(it); return; }
             if (c == 0) { boolean on = !it.checked; for (int i : items.about(r)) itemModel.check(itemModel.rows.get(i), on); stemsChanged(); }
             else if (it.file == null || it.detailed) picture(new Song(it, null), items, c, r, e);
         });
-        width(items, 0, 34, 34); width(items, 1, 48, 48); width(items, 3, 64, 76);
+        width(items, 0, 34, 34); width(items, 1, 48, 48); width(items, 3, 64, 76); width(items, 4, 32, 32);
+        items.getColumnModel().getColumn(4).setCellRenderer(Grid.play());
         items.getColumnModel().getColumn(1).setCellRenderer(Grid.picture());
         items.getColumnModel().getColumn(2).setCellRenderer(Grid.two());
         items.getSelectionModel().addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) choose(); });
@@ -788,7 +790,7 @@ public final class App extends Ui implements StemsBar.Host {
     void showSource(Source s) {
         ((CardLayout) itemCards.getLayout()).show(itemCards, "songs");
         whyBtn.setVisible(false); openBtn.setVisible(false); nextBtn.setVisible(false);
-        if (s != current) pictures.forget();
+        if (s != current) { stopTaste(); pictures.forget(); }
         current = s;
         boolean local = s == files;
         removeBtn.setVisible(local);
@@ -1025,11 +1027,70 @@ public final class App extends Ui implements StemsBar.Host {
 
     private Path listenDir;
 
+    // ------------------------------------------------------------------ hearing how a song starts
+
+    private Item tasted;            // the one that is playing or on its way
+    private Player taster;          // null while it is on its way
+    private volatile int tasteNo;   // goes up with every click, so an answer that comes too late is known
+    private String tasteLine, beforeTaste;
+    /** Keeps the ring turning while the first seconds are on their way. */
+    private final javax.swing.Timer spin = new javax.swing.Timer(33, e -> {
+        int r = tasted == null || taster != null ? -1 : itemModel.rows.indexOf(tasted);
+        if (r < 0) ((javax.swing.Timer) e.getSource()).stop(); else items.repaint(items.getCellRect(r, 4, true));
+    });
+
+    Grid.Play tasting(Item i) { return i.locked || i.error != null || i.file != null && !i.detailed ? Grid.Play.NONE : i != tasted ? Grid.Play.READY : taster == null ? Grid.Play.LOADING : Grid.Play.PLAYING; }
+
+    /** Plays the first seconds of a song, or stops them. Of a song behind a link only those are downloaded. */
+    void taste(Item it) {
+        boolean again = it == tasted;
+        if (tasting(it) == Grid.Play.NONE) return;
+        stopTaste();
+        if (again) return;
+        List<String> need = it.file != null ? List.of("ffmpeg") : Tools.NAMES;
+        if (!Tools.missing(need).isEmpty()) { if (!busy) installEngine(need); return; }
+        int no = tasteNo;
+        tasted = it;
+        beforeTaste = itemStatus.getText();
+        tasteLine("Getting the first " + Taste.SECONDS + " seconds…");
+        itemModel.refresh();
+        spin.start();
+        pool.submit(() -> {
+            Path got = null;
+            String why = null;
+            try { got = Taste.get(it, () -> no != tasteNo); } catch (Throwable ex) { why = (ex instanceof Trouble t ? t : Trouble.of(it.site(), null, ex.getMessage())).why; }
+            Path file = got;
+            String bad = why;
+            SwingUtilities.invokeLater(() -> {
+                if (no != tasteNo) return;
+                if (file == null) { stopTaste(); log("Couldn't play the start of " + it.rawTitle + ": " + bad); itemStatus.setText(bad); return; }
+                Runnable over = () -> SwingUtilities.invokeLater(() -> { if (no == tasteNo) stopTaste(); });
+                taster = new Player(String.valueOf(Tools.find("ffmpeg")), file, over, m -> SwingUtilities.invokeLater(() -> itemStatus.setText(m)));
+                taster.until = Taste.SECONDS;
+                taster.play();
+                tasteLine("Playing the start");
+                itemModel.refresh();
+            });
+        });
+    }
+
+    private void tasteLine(String s) { tasteLine = s; itemStatus.setText(s); }
+
+    void stopTaste() {
+        tasteNo++;
+        if (tasted == null) return;
+        if (taster != null) taster.stop();
+        tasted = null; taster = null;
+        if (itemStatus.getText().equals(tasteLine)) itemStatus.setText(beforeTaste); // unless something else is said by now
+        itemModel.refresh();
+    }
+
     /** Opens the player to cut by ear. The song behind a link is downloaded in full first, and the download is used again for saving. */
     void listen() {
         stopEdit();
         Item it = item;
         if (it == null || busy) return;
+        stopTaste();
         List<String> need = it.file != null ? List.of("ffmpeg") : Tools.NAMES;
         if (!Tools.missing(need).isEmpty()) { installEngine(need); return; }
         if (it.file != null || it.heard(false)) { listen(it); return; }
@@ -1404,7 +1465,7 @@ public final class App extends Ui implements StemsBar.Host {
 
     final class ItemModel extends AbstractTableModel {
         List<Item> rows = List.of();
-        final String[] cols = {"", "", "Title", "Length"};
+        final String[] cols = {"", "", "Title", "Length", ""};
         void set(List<Item> r) { rows = r; fireTableDataChanged(); }
         /** The same rows with new ones after them, so the selection stays. */
         void grow(List<Item> r) { int n = rows.size(); rows = r; fireTableRowsInserted(n, r.size() - 1); }
@@ -1424,6 +1485,7 @@ public final class App extends Ui implements StemsBar.Host {
                 case 0 -> i.checked;
                 case 1 -> i.file == null || i.detailed ? pictures.small(new Song(i, null)) : Pictures.NOTHING;
                 case 2 -> new Grid.Two(i.title, under(i));
+                case 4 -> tasting(i);
                 default -> i.duration > 0 ? Exporter.hms(i.duration) : "";
             };
         }
