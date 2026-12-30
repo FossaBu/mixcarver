@@ -104,7 +104,7 @@ final class Player {
                 }
                 if (!ended) l.drain();
                 if (!ended) { if (there) stopped = until; over(this, null); }
-            } catch (LineUnavailableException | IllegalArgumentException e) { error = "Windows has no sound device to play this on.";
+            } catch (LineUnavailableException | IllegalArgumentException e) { error = (Os.MAC ? "The Mac" : "Windows") + " has no sound device to play this on.";
             } catch (IOException e) { if (!ended) error = "This couldn't be played: " + e.getMessage();
             } finally { Process p = process; if (p != null) p.destroyForcibly(); }
             if (error != null && !ended) over(this, error);

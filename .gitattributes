@@ -4,3 +4,4 @@
 *.iss text eol=crlf
 installer/agreement.txt text eol=crlf
 *.png binary
+*.sh text eol=lf

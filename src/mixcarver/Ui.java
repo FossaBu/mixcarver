@@ -172,7 +172,7 @@ abstract class Ui {
     static JLabel plain(String s) { return new JLabel(s); }
     static String html(String s) { return "<html>" + s.replace("&", "&amp;").replace("<", "&lt;") + "</html>"; }
     /** Taken this way, letters that Segoe UI lacks (Japanese and so on) come from another font. */
-    static Font font(int style, int size) { return javax.swing.text.StyleContext.getDefaultStyleContext().getFont("Segoe UI", style, size).deriveFont((float) size); } // derived, because a change of theme replaces the original kind
+    static Font font(int style, int size) { return javax.swing.text.StyleContext.getDefaultStyleContext().getFont(Os.FONT, style, size).deriveFont((float) size); } // derived, because a change of theme replaces the original kind
     static Graphics2D smooth(Graphics g) { Graphics2D g2 = (Graphics2D) g; g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON); return g2; }
 
     static JPanel row(Component... cs) {

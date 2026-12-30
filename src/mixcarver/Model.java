@@ -22,7 +22,7 @@ final class Model {
         Trouble error;            // why nothing could be loaded
         Trouble note;             // why only the linked song was loaded, not the list it was in
         Source(String url, String title) { this.url = url; this.title = title; }
-        static Source files() { Source s = new Source("files:", "Files on this PC"); s.local = true; s.items = new ArrayList<>(); return s; }
+        static Source files() { Source s = new Source("files:", "Files on this " + Os.PC); s.local = true; s.items = new ArrayList<>(); return s; }
         Site site() { return Site.of(url); }
         @Override public String toString() { return title; }
     }

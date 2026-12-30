@@ -94,7 +94,7 @@ public final class SelfTest {
         scrub(); fade(); json();
         long began = System.nanoTime();
         var said = new ArrayList<String>();
-        Tools.run(List.of("cmd.exe", "/c", "echo hello& start /b ping -n 12 127.0.0.1 >&2"), said::add, () -> false);
+        Tools.run(Os.MAC ? List.of("/bin/sh", "-c", "echo hello; sleep 12 >&2 &") : List.of("cmd.exe", "/c", "echo hello& start /b ping -n 12 127.0.0.1 >&2"), said::add, () -> false);
         eq("left-behind process", said + " " + ((System.nanoTime() - began) / 1e9 < 9), "[hello] true");
         var words = new javax.swing.JTextField("some words");
         eq("text menu", names(Ui.editMenu(words)), "Cut:false Copy:false Paste Select all:true");

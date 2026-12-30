@@ -26,9 +26,10 @@ final class Tools {
         List<Path> dirs = new ArrayList<>(List.of(OWN));
         try { dirs.add(Paths.get(Tools.class.getProtectionDomain().getCodeSource().getLocation().toURI()).resolveSibling("tools")); } catch (Exception ignored) { }
         if (System.getProperty("mixcarver.home") == null) dirs.add(USER.resolve(".stacher"));
-        if (name.equals("ffmpeg")) for (String d : String.valueOf(System.getenv("PATH")).split(File.pathSeparator))
+        // Programs started from the Finder don't get the PATH of the Terminal, so the usual places are named here.
+        if (name.equals("ffmpeg")) for (String d : (System.getenv("PATH") + (Os.MAC ? ":/opt/homebrew/bin:/usr/local/bin:/opt/local/bin" : "")).split(File.pathSeparator))
             try { Path p = Paths.get(d.replace("\"", "").trim()); if (p.isAbsolute()) dirs.add(p); } catch (InvalidPathException ignored) { }
-        for (Path d : dirs) { Path p = d.resolve(name + ".exe"); if (Files.isRegularFile(p)) return p; }
+        for (Path d : dirs) { Path p = d.resolve(name + Os.EXE); if (Files.isRegularFile(p)) return p; }
         return null;
     }
 
@@ -56,7 +57,7 @@ final class Tools {
         pb.environment().put("PYTHONIOENCODING", "utf-8");
         // yt-dlp unpacks itself on every start, and leaves that behind when it is stopped. In a folder of ours it can be cleared.
         Path own = Path.of(cmd.get(0)).getFileName().toString().toLowerCase(Locale.ROOT).startsWith("yt-dlp") ? Files.createTempDirectory("mixcarver-run-") : null;
-        if (own != null) { pb.environment().put("TMP", own.toString()); pb.environment().put("TEMP", own.toString()); }
+        if (own != null) { pb.environment().put("TMP", own.toString()); pb.environment().put("TEMP", own.toString()); pb.environment().put("TMPDIR", own.toString()); }
         try { run(pb, onLine, onErr, cancel); } finally { if (own != null) clear(own); }
     }
 
@@ -124,6 +125,7 @@ final class Tools {
             .connectTimeout(java.time.Duration.ofSeconds(20)).build();
 
     static void install(String name, BiConsumer<String, Double> status) throws IOException, InterruptedException {
+        if (Os.MAC) { mac(name, status); return; }
         switch (name) {
             case "yt-dlp" -> fetch(name, GH + "yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe",
                     GH + "yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS", status);
@@ -133,6 +135,24 @@ final class Tools {
                     GH + "denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip.sha256sum", status);
             case "uv" -> fetch(name, GH + "astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip",
                     GH + "astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip.sha256", status);
+            default -> throw new IOException("Unknown tool " + name);
+        }
+    }
+
+    /** The builds for Apple chips. */
+    private static void mac(String name, BiConsumer<String, Double> status) throws IOException, InterruptedException {
+        switch (name) {
+            case "yt-dlp" -> fetch(name, GH + "yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos", GH + "yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS", status);
+            case "ffmpeg" -> { // the FFmpeg project makes no Mac builds itself and points to this one; the checksum lies next to the real file
+                URI latest = URI.create("https://ffmpeg.martin-riedl.de/redirect/latest/macos/arm64/release/ffmpeg.zip");
+                HttpResponse<Void> r = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(20)).build() // this one does not follow the redirect
+                        .send(HttpRequest.newBuilder(latest).build(), HttpResponse.BodyHandlers.discarding());
+                String to = r.headers().firstValue("location").map(l -> latest.resolve(l).toString()).orElseThrow(() -> new IOException("The FFmpeg download answered " + r.statusCode() + ". Try again later."));
+                if (!to.startsWith("https://")) throw new IOException("The FFmpeg download led to an address that isn't secure.");
+                fetch(name, to, to + ".sha256", status);
+            }
+            case "deno" -> fetch(name, GH + "denoland/deno/releases/latest/download/deno-aarch64-apple-darwin.zip", GH + "denoland/deno/releases/latest/download/deno-aarch64-apple-darwin.zip.sha256sum", status);
+            case "uv" -> fetch(name, GH + "astral-sh/uv/releases/latest/download/uv-aarch64-apple-darwin.tar.gz", GH + "astral-sh/uv/releases/latest/download/uv-aarch64-apple-darwin.tar.gz.sha256", status);
             default -> throw new IOException("Unknown tool " + name);
         }
     }
@@ -158,7 +178,7 @@ final class Tools {
         Path tmp = Files.createTempFile(OWN, name, ".part"), exe = Files.createTempFile(OWN, name, ".new");
         try {
             HttpResponse<InputStream> r = send(HttpRequest.newBuilder(URI.create(url)).build(), HttpResponse.BodyHandlers.ofInputStream());
-            if (r.statusCode() != 200) throw new IOException("GitHub answered " + r.statusCode() + " for " + file);
+            if (r.statusCode() != 200) throw new IOException(URI.create(url).getHost() + " answered " + r.statusCode() + " for " + file);
             long total = r.headers().firstValueAsLong("content-length").orElse(-1), n = 0;
             MessageDigest md = sha256();
             try (InputStream in = r.body(); OutputStream os = Files.newOutputStream(tmp)) {
@@ -175,15 +195,25 @@ final class Tools {
                 try (ZipInputStream z = new ZipInputStream(new BufferedInputStream(Files.newInputStream(tmp)))) {
                     for (ZipEntry e; !found && (e = z.getNextEntry()) != null; ) {
                         String en = e.getName();
-                        if (en.substring(en.lastIndexOf('/') + 1).equals(name + ".exe")) {
+                        if (en.substring(en.lastIndexOf('/') + 1).equals(name + Os.EXE)) {
                             Files.copy(z, exe, StandardCopyOption.REPLACE_EXISTING);
                             found = true;
                         }
                     }
                 }
-                if (!found) throw new IOException(name + ".exe was not inside " + file);
+                if (!found) throw new IOException(name + Os.EXE + " was not inside " + file);
+            } else if (file.endsWith(".tar.gz")) { // only for a Mac, which has tar
+                Path dir = Files.createTempDirectory(OWN, name);
+                try {
+                    run(List.of("/usr/bin/tar", "-xzf", tmp.toString(), "-C", dir.toString()), l -> { }, () -> false);
+                    Path found;
+                    try (var w = Files.walk(dir)) { found = w.filter(p -> p.getFileName().toString().equals(name) && Files.isRegularFile(p)).findFirst().orElse(null); }
+                    if (found == null) throw new IOException(name + " was not inside " + file);
+                    Files.move(found, exe, StandardCopyOption.REPLACE_EXISTING);
+                } finally { Exporter.deleteTree(dir); }
             } else Files.move(tmp, exe, StandardCopyOption.REPLACE_EXISTING);
-            Files.move(exe, OWN.resolve(name + ".exe"), StandardCopyOption.REPLACE_EXISTING);
+            if (Os.MAC && !exe.toFile().setExecutable(true)) throw new IOException(name + " couldn't be made ready to run.");
+            Files.move(exe, OWN.resolve(name + Os.EXE), StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(tmp); Files.deleteIfExists(exe);
         }

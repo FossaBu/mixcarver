@@ -15,7 +15,8 @@ final class Picker {
     static List<Path> files(Component on, String title, String from, boolean several, String kind, Collection<String> types) {
         FileDialog d = dialog(on, title, from);
         d.setMultipleMode(several);
-        if (!hint(d, 1, kind, types)) { // another Java than the bundled one: names with wildcards also filter
+        if (Os.MAC) d.setFilenameFilter((dir, n) -> types.contains(n.substring(n.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT)));
+        else if (!hint(d, 1, kind, types)) { // another Java than the bundled one: names with wildcards also filter
             d.setFile(String.join(";", types.stream().map(t -> "*." + t).toList()));
         }
         return show(d);
@@ -25,6 +26,10 @@ final class Picker {
     static List<Path> folders(Component on, String title, String from, boolean several) {
         FileDialog d = dialog(on, title, from);
         d.setMultipleMode(several);
+        if (Os.MAC) {
+            System.setProperty("apple.awt.fileDialogForDirectories", "true");
+            try { return show(d); } finally { System.clearProperty("apple.awt.fileDialogForDirectories"); }
+        }
         if (hint(d, 2 | 4, null, null)) return show(d);
         d.dispose();
         JFileChooser fc = new JFileChooser(from);

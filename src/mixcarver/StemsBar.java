@@ -48,6 +48,7 @@ final class StemsBar extends JPanel {
         quality = combo(Quality.values(), prefs.get("stemQuality", ""));
         format = combo(Stems.Format.values(), prefs.get("stemFormat", ""));
         folders = combo(Stems.Folders.values(), prefs.get("stemLayout", prefs.getBoolean("stemFolders", false) ? "SONG" : "ONE")); // stemFolders: the tick box of earlier versions
+        Mlx.chosen = Os.MAC && prefs.getBoolean("mlx", false);
         if (System.getProperty("stems.device") == null) Stems.processorOnly = prefs.getBoolean("processorOnly", false);
         quality.setToolTipText("Splits each song several times and averages the results: High 3 times, Maximum 10. Slower, and a subtle improvement");
         engine.setToolTipText("What splits the songs. Click to check your hardware again or change it");
@@ -199,7 +200,7 @@ final class StemsBar extends JPanel {
 
     private String runsOn() {
         if (!Stems.installed()) return "Not installed";
-        return Stems.gpu(card) ? card.name() : "Processor";
+        return Mlx.use(card) ? card.name() + " · MLX" : Stems.gpu(card) ? card.name() : "Processor";
     }
 
     /** Looks for a card; slow the first time, so not on the window's own thread. */
@@ -234,18 +235,21 @@ final class StemsBar extends JPanel {
         JDialog d = new JDialog(host.frame(), "What splits the songs", true);
         JLabel text = new JLabel();
         text.setFont(Ui.font(Font.PLAIN, 13));
-        JRadioButton auto = new JRadioButton("Automatic: the graphics card if it can, or else the processor"), cpu = new JRadioButton("Always the processor");
+        JRadioButton auto = new JRadioButton("Automatic: the graphics " + (Os.MAC ? "chip" : "card") + " if it can, or else the processor"), cpu = new JRadioButton("Always the processor"),
+                mlx = new JRadioButton("Faster engine for Apple chips, demucs-mlx (experimental)");
+        mlx.setVisible(Os.MAC && Stems.gpu(card) || Os.MAC && Stems.processorOnly && card != null);
+        mlx.setToolTipText("The same models, made for Apple chips by a small separate project. If it fails on a song, the standard engine takes over");
         ButtonGroup g = new ButtonGroup();
-        g.add(auto); g.add(cpu);
-        (Stems.processorOnly ? cpu : auto).setSelected(true);
+        g.add(auto); g.add(mlx); g.add(cpu);
+        (Stems.processorOnly ? cpu : Mlx.chosen && Mlx.installed() ? mlx : auto).setSelected(true);
         String[] checked = {null, ""}; // problem, message of the last check
         JButton rescan = Ui.small("Check hardware again", e -> { }), install = Ui.small("Install the version for this card…", e -> { }), close = Ui.small("Close", e -> d.dispose());
         Runnable show = () -> {
             Card c = card;
             String v = Stems.version();
-            text.setText("<html><body style='width:400px'><b>Now using: " + esc(runsOn()) + "</b><br><br>Graphics card: "
+            text.setText("<html><body style='width:400px'><b>Now using: " + esc(runsOn()) + "</b>" + (Os.MAC ? "<br><br>Chip: " + (c == null ? "not recognised" : esc(c.name()) + ", " + Math.round(c.memory() / 1024.0) + " GB memory") : "<br><br>Graphics card: "
                     + (c == null ? "no NVIDIA card found" : esc(c.name()) + ", " + Math.round(c.memory() / 1024.0) + " GB, driver " + String.format(Locale.ROOT, "%.2f", c.driver()))
-                    + "<br>Installed version: " + (v.equals("cpu") ? "processor only" : "for NVIDIA cards (" + v + ")")
+                    + "<br>Installed version: " + (v.equals("cpu") ? "processor only" : "for NVIDIA cards (" + v + ")"))
                     + (v.isEmpty() ? "" : speed == null ? "<br><br>Press Check hardware again to see how long songs take on this computer." : guide(speed))
                     + (checked[1].isEmpty() ? "" : "<br><br>" + esc(checked[1]))
                     + (outdated(checked[0]) ? "<br><br>Another version suits this card better. It is a 2 to 3 GB download." : "") + "</body></html>");
@@ -253,27 +257,32 @@ final class StemsBar extends JPanel {
             install.setEnabled(!host.busy());
             d.pack();
         };
-        for (JRadioButton b : List.of(auto, cpu)) {
+        Runnable pick = () -> {
+            Stems.processorOnly = cpu.isSelected(); prefs.putBoolean("processorOnly", cpu.isSelected());
+            Mlx.chosen = mlx.isSelected(); prefs.putBoolean("mlx", mlx.isSelected());
+            refresh(); show.run();
+        };
+        for (JRadioButton b : List.of(auto, mlx, cpu)) {
             b.setFont(Ui.font(Font.PLAIN, 13)); b.setOpaque(false);
-            b.addActionListener(e -> { Stems.processorOnly = cpu.isSelected(); prefs.putBoolean("processorOnly", cpu.isSelected()); refresh(); show.run(); });
+            b.addActionListener(e -> { if (b == mlx && !Mlx.installed()) getMlx(d, pick, () -> { (Stems.processorOnly ? cpu : auto).setSelected(true); }, List.of(auto, mlx, cpu, rescan), checked, show); else pick.run(); });
         }
         rescan.addActionListener(e -> {
             rescan.setEnabled(false); rescan.setText("Checking…");
             new Thread(() -> {
                 card = Stems.card();
                 String bad = null, m;
-                if (card == null) m = "No NVIDIA card was found, so the processor is used.";
+                if (card == null) m = "No " + (Os.MAC ? "Apple chip" : "NVIDIA card") + " was found, so the processor is used.";
                 else if (Stems.version().equals("cpu")) m = "A card was found, but the installed version only uses the processor.";
                 else {
                     try { bad = Stems.test(() -> false); } catch (InterruptedException x) { return; }
-                    m = bad == null ? "Checked: the card works." : "The card can't be used: " + bad;
+                    m = bad == null ? "Checked: the graphics " + (Os.MAC ? "chip" : "card") + " works." : "The graphics " + (Os.MAC ? "chip" : "card") + " can't be used: " + bad;
                 }
                 if (bad == null && !host.busy()) try {
                     SwingUtilities.invokeLater(() -> rescan.setText("Measuring speed…"));
                     Stems.measure(card, () -> !d.isDisplayable());
-                } catch (java.io.IOException x) { host.log("The speed of stems couldn't be measured: " + x.getMessage()); } catch (InterruptedException x) { return; }
-                String problem = bad;
-                SwingUtilities.invokeLater(() -> { checked[0] = problem; checked[1] = m; rescan.setEnabled(true); rescan.setText("Check hardware again"); refresh(); show.run(); });
+                } catch (java.io.IOException x) { host.log("The speed of stems couldn't be measured: " + x.getMessage()); if (Mlx.use(card)) m = "The faster engine couldn't run: " + x.getMessage(); } catch (InterruptedException x) { return; }
+                String problem = bad, said = m;
+                SwingUtilities.invokeLater(() -> { checked[0] = problem; checked[1] = said; rescan.setEnabled(true); rescan.setText("Check hardware again"); refresh(); show.run(); });
             }, "hardware").start();
         });
         install.addActionListener(e -> { d.dispose(); host.installStems(); });
@@ -281,13 +290,34 @@ final class StemsBar extends JPanel {
         p.setBackground(Ui.CARD);
         p.setBorder(new EmptyBorder(16, 18, 14, 18));
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
-        for (JComponent c : List.of(text, auto, cpu, Ui.row(rescan, install, Box.createHorizontalGlue(), close))) { c.setAlignmentX(0); p.add(c); p.add(Box.createVerticalStrut(8)); }
+        for (JComponent c : List.of(text, auto, mlx, cpu, Ui.row(rescan, install, Box.createHorizontalGlue(), close))) { if (c == mlx && !mlx.isVisible()) continue; c.setAlignmentX(0); p.add(c); p.add(Box.createVerticalStrut(8)); }
         d.setContentPane(p);
         d.getRootPane().registerKeyboardAction(e -> d.dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
         show.run();
         d.setResizable(false);
         d.setLocationRelativeTo(host.frame());
         d.setVisible(true);
+    }
+
+    /** Fetches the second engine while its window stays open. Closing that window stops it. */
+    private void getMlx(JDialog d, Runnable done, Runnable back, List<? extends JComponent> parts, String[] checked, Runnable show) {
+        if (host.busy()) { back.run(); checked[1] = "Wait until the work has finished."; show.run(); return; }
+        String m = "<html><body style='width:360px'>demucs-mlx runs the same Demucs models with Apple's own MLX. Its makers measured it about 2.7 times faster than the standard engine on an M4 Max.<br><br>"
+                + "It is a small, separate project (MIT licence), so see it as an experiment. If it fails on a song, the standard engine takes over, and you can switch back here at any time.<br><br><b>Download: about 300 MB</b></body></html>";
+        if (JOptionPane.showOptionDialog(d, m, "Faster engine", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, new String[]{"Download", "Not now"}, "Download") != 0) { back.run(); return; }
+        parts.forEach(c -> c.setEnabled(false));
+        new Thread(() -> {
+            String bad = null;
+            try { Mlx.install(s -> SwingUtilities.invokeLater(() -> { checked[1] = s; show.run(); }), () -> !d.isDisplayable()); }
+            catch (java.io.IOException e) { bad = e.getMessage(); }
+            catch (InterruptedException e) { return; }
+            String trouble = bad;
+            SwingUtilities.invokeLater(() -> {
+                parts.forEach(c -> c.setEnabled(true));
+                checked[1] = trouble == null ? "The faster engine is ready." : "The faster engine couldn't be set up: " + trouble;
+                if (trouble != null) { host.log(checked[1]); back.run(); show.run(); } else done.run();
+            });
+        }, "mlx").start();
     }
 
     /** What to expect from the main choices. */
@@ -303,13 +333,13 @@ final class StemsBar extends JPanel {
     /** What splitting needs, before anything is downloaded. Returns the number of the button pressed, or -1. */
     int offer(String... buttons) {
         Card c = card = Stems.card();
-        boolean slow = Stems.build(c).equals("cpu");
-        String m = "<html><body style='width:380px;font-family:Segoe UI'><b style='font-size:13pt'>Before you download</b><br><br>"
+        boolean slow = Stems.build(c).equals("cpu"), small = slow || Os.MAC;
+        String m = "<html><body style='width:380px;font-family:" + Os.FONT + "'><b style='font-size:13pt'>Before you download</b><br><br>"
                 + "Splitting songs into stems uses Demucs, a separate free add-on.<br><br>"
-                + "<b>Download: " + (slow ? "about 300 MB" : "2 to 3 GB") + "<br>Disk space: " + (slow ? "about 1 GB" : "about 5 GB") + "<br>Memory: 8 GB or more recommended</b><br><br>"
-                + "<b>Graphics card:</b> optional. An NVIDIA card with 2 GB or more (GTX 900 series or newer) makes it much faster. AMD and Intel cards are not used.<br><br>"
-                + "<b>This computer:</b> " + esc(Stems.hardware(c)) + "<br><br>"
-                + "<b>Time:</b> " + (slow ? "a 4-minute song took 1 minute on a recent laptop at normal quality, and 18 minutes at maximum. Older computers need longer" : "a 4-minute song took 9 seconds on an RTX 3090 at normal quality. Smaller cards need longer") + ". This computer's own speed is measured after the download.<br><br>"
+                + "<b>Download: " + (small ? "about 300 MB" : "2 to 3 GB") + "<br>Disk space: " + (small ? "about 1 GB" : "about 5 GB") + "<br>Memory: 8 GB or more recommended</b><br><br>"
+                + (Os.MAC ? "" : "<b>Graphics card:</b> optional. An NVIDIA card with 2 GB or more (GTX 900 series or newer) makes it much faster. AMD and Intel cards are not used.<br><br>")
+                + "<b>This computer:</b> " + esc(Stems.hardware(c)) + "<br><br>" + (Os.MAC ? "The speed is measured after the download.<br><br>" : ""
+                + "<b>Time:</b> " + (slow ? "a 4-minute song took 1 minute on a recent laptop at normal quality, and 18 minutes at maximum. Older computers need longer" : "a 4-minute song took 9 seconds on an RTX 3090 at normal quality. Smaller cards need longer") + ". This computer's own speed is measured after the download.<br><br>")
                 + "Saved in " + Tools.HOME.resolve("stems") + "</body></html>";
         return JOptionPane.showOptionDialog(host.frame(), m, "Stems", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, buttons, buttons[0]);
     }
@@ -324,7 +354,7 @@ final class StemsBar extends JPanel {
         if (jobs.isEmpty()) return 0;
         try {
             if (!Stems.installed()) { host.log("Installing the stems add-on"); Stems.install(host::status, host.cancel()); }
-            host.log("Splitting " + jobs.size() + (jobs.size() == 1 ? " song" : " songs") + " into stems on: " + (Stems.gpu(card) ? card.name() : "the processor"));
+            host.log("Splitting " + jobs.size() + (jobs.size() == 1 ? " song" : " songs") + " into stems on: " + (Stems.gpu(card) ? runsOn() : "the processor"));
             return Stems.split(jobs, skip, this::ask, host::log, host::status, host.cancel());
         } catch (java.io.IOException ex) {
             host.log("  STEMS FAILED: " + ex.getMessage());

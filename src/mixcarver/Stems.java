@@ -45,21 +45,32 @@ final class Stems {
 
     private static Path python(Path dir) {
         try (var st = Files.newDirectoryStream(dir.resolve("python"), "cpython-3.12.*")) {
-            for (Path p : st) if (Files.isRegularFile(p.resolve("python.exe"))) return p.resolve("python.exe");
+            String exe = Os.MAC ? "bin/python3.12" : "python.exe";
+            for (Path p : st) if (Files.isRegularFile(p.resolve(exe))) return p.resolve(exe);
         } catch (IOException ignored) { }
         return null;
     }
 
-    /** What nvidia-smi says about the first card: name, memory in MB, driver and hardware generation. Null without an NVIDIA card. */
+    /** What nvidia-smi says about the first card: name, memory in MB, driver and hardware generation. Null without an NVIDIA card. On a Mac: its Apple chip, which shares the Mac's memory. */
     record Card(String name, int memory, double driver, double generation) { }
 
     static Card card() {
         List<String> out = Collections.synchronizedList(new ArrayList<>());
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        if (Os.MAC) {
+            try { Tools.run(List.of("/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string", "hw.memsize"), out::add, () -> System.nanoTime() > end); return apple(out); }
+            catch (IOException | InterruptedException e) { return null; }
+        }
         try {
             Tools.run(List.of("nvidia-smi", "--query-gpu=name,memory.total,driver_version,compute_cap", "--format=csv,noheader,nounits"), out::add, () -> System.nanoTime() > end);
             return out.isEmpty() ? null : card(out.get(0));
         } catch (IOException | InterruptedException e) { return null; }
+    }
+
+    /** From lines like "Apple M4 Max" and "137438953472". */
+    static Card apple(List<String> l) {
+        try { return l.get(0).startsWith("Apple") ? new Card(l.get(0).trim(), (int) (Long.parseLong(l.get(1).trim()) >> 20), 0, 0) : null; }
+        catch (RuntimeException e) { return null; }
     }
 
     static Card card(String line) {
@@ -73,6 +84,7 @@ final class Stems {
      * the CUDA 12.6 build still covers cards back to the GTX 900 series, but not the RTX 50 series (12.0), which has 12.8.
      */
     static String build(Card c) {
+        if (Os.MAC) return c == null ? "cpu" : "mps";
         if (c == null || c.memory < MIN_MB) return "cpu";
         if (c.generation >= 7.5 && c.driver >= 580) return "cu130";
         if (c.generation >= 12) return c.driver >= 570 ? "cu128" : "cpu";
@@ -83,6 +95,7 @@ final class Stems {
 
     /** One line for the user about how stems will run on this computer. */
     static String hardware(Card c) {
+        if (Os.MAC) return c == null ? "No Apple chip was found, so stems will run on the processor. This works, but is slower." : "The graphics part of your " + c.name + " will be used, through Metal.";
         if (c == null) return "No NVIDIA card was found, so stems will run on the processor. This works, but is slower.";
         if (!build(c).equals("cpu")) return "Your " + c.name + " will be used.";
         return "Your " + c.name + (c.memory < MIN_MB ? " has less than 2 GB of memory" : c.generation < 5 ? " is too old" : " needs a newer NVIDIA driver")
@@ -98,12 +111,13 @@ final class Stems {
     }
 
     /** True if songs will be split on the graphics card. */
-    static boolean gpu(Card c) { return c != null && !processorOnly && version().startsWith("cu"); }
+    static boolean gpu(Card c) { return c != null && !processorOnly && (version().startsWith("cu") || version().equals("mps")); }
 
     /** Runs a small sum on the card with the installed version. Null if that works, or else the reason. */
     static String test(BooleanSupplier cancel) throws InterruptedException {
         try {
-            Tools.run(List.of(python().toString(), "-c", "import torch\nassert torch.cuda.is_available(), 'the installed version finds no usable NVIDIA card'\nassert (torch.ones(64, 64, device='cuda') @ torch.ones(64, 64, device='cuda'))[0, 0].item() == 64"),
+            Tools.run(List.of(python().toString(), "-c", "import torch\nassert torch." + (Os.MAC ? "backends.mps" : "cuda") + ".is_available(), '" + (Os.MAC ? "this version of macOS does not offer it to PyTorch" : "the installed version finds no usable NVIDIA card")
+                    + "'\nx = torch.ones(64, 64, device='" + Os.GPU + "')\nassert (x @ x)[0, 0].item() == 64"),
                     env(), l -> { }, l -> { }, cancel);
             return null;
         } catch (IOException e) { return e.getMessage().replaceFirst("^\\w+Error: ", ""); }
@@ -117,8 +131,8 @@ final class Stems {
         double song(Kind k, Quality q) { return start + 4 * perMinute * effort(k, q); }
     }
 
-    private static String device(Card c) { return gpu(c) ? c.name : "Processor " + System.getenv("PROCESSOR_IDENTIFIER") + " x" + Runtime.getRuntime().availableProcessors(); }
-    private static Path note(Card c) { return DIR.resolve(gpu(c) ? "speed-card.txt" : "speed-processor.txt"); }
+    private static String device(Card c) { return gpu(c) ? c.name : "Processor " + (Os.MAC ? c == null ? "Mac" : c.name : System.getenv("PROCESSOR_IDENTIFIER")) + " x" + Runtime.getRuntime().availableProcessors(); }
+    private static Path note(Card c) { return DIR.resolve(Mlx.use(c) ? "speed-mlx.txt" : gpu(c) ? "speed-card.txt" : "speed-processor.txt"); }
 
     /** What was measured on this hardware before, or null. Kept with the add-on, so sister apps share it. */
     static Speed speed(Card c) {
@@ -129,9 +143,16 @@ final class Stems {
         } catch (IOException | NumberFormatException e) { return null; }
     }
 
+    /** Notes the speed of the MLX engine, which has just been installed. */
+    static void keep(Speed s) throws IOException {
+        Card c = card();
+        if (c != null) Files.write(DIR.resolve("speed-mlx.txt"), List.of(c.name, String.valueOf(s.start), String.valueOf(s.perMinute)));
+    }
+
     /** Times the real model on 18 seconds of noise; what the sound is makes no difference. The first round only warms up. */
     static Speed measure(Card c, BooleanSupplier cancel) throws IOException, InterruptedException {
-        String dev = gpu(c) ? "cuda" : "cpu";
+        if (Mlx.use(c)) { Speed s = Mlx.measure(c.name, cancel); keep(s); return s; }
+        String dev = gpu(c) ? Os.GPU : "cpu";
         double[] t = new double[3];
         Tools.run(List.of(python().toString(), "-c", "import time\na = time.time()\nimport torch, demucs.separate\nfrom demucs.pretrained import get_model\nfrom demucs.apply import apply_model\nb = time.time()\nget_model('htdemucs')\n"
                 + "c = time.time()\nm = get_model('htdemucs')\nm.eval()\nd = time.time()\nx = torch.randn(1, 2, 44100 * 18) * 0.1\n"
@@ -160,6 +181,7 @@ final class Stems {
                 "HF_HOME", DIR.resolve("models").toString(), "TORCH_HOME", DIR.resolve("models").toString(), "HF_HUB_DISABLE_TELEMETRY", "1", "HF_HUB_DISABLE_SYMLINKS_WARNING", "1"));
         m.put("PYTHONPATH", site().toString());
         m.put("PYTHONNOUSERSITE", "1");
+        if (Os.MAC) m.put("PYTORCH_ENABLE_MPS_FALLBACK", "1"); // anything Metal can't do goes to the processor instead of failing
         return m;
     }
 
@@ -174,7 +196,7 @@ final class Stems {
         Files.createDirectories(DIR);
         if (Tools.find("uv") == null) Tools.install("uv", status);
         String uv = Tools.need("uv").toString();
-        String kind = System.getProperty("stems.build", build(card()));
+        String kind = System.getProperty("stems.build", Os.MAC ? "mps" : build(card()));
         status.accept("Stems 1/3 · Setting up Python…", -1.0);
         IOException failed = null;
         // Under redirection guard uv stops at its own junction, but only after Python is fully unpacked.
@@ -187,12 +209,13 @@ final class Stems {
         if (Files.isDirectory(env) && Files.isRegularFile(ready())) { Exporter.deleteTree(old); Files.move(env, old); Files.move(ready(), note, StandardCopyOption.REPLACE_EXISTING); }
         else Exporter.deleteTree(env);
         try {
-            status.accept("Stems 2/3 · Getting PyTorch" + (kind.equals("cpu") ? " (processor version)…" : " for your NVIDIA card (2 to 3 GB)…"), -1.0);
-            uv(cancel, uv, "pip", "install", "--python", python, "--target", site().toString(), "--index-url", "https://download.pytorch.org/whl/" + kind, "torch==" + TORCH + "+" + kind);
+            status.accept("Stems 2/3 · Getting PyTorch" + (Os.MAC ? "…" : kind.equals("cpu") ? " (processor version)…" : " for your NVIDIA card (2 to 3 GB)…"), -1.0);
+            if (Os.MAC) uv(cancel, uv, "pip", "install", "--python", python, "--target", site().toString(), "torch==" + TORCH); // the one Mac version does both
+            else uv(cancel, uv, "pip", "install", "--python", python, "--target", site().toString(), "--index-url", "https://download.pytorch.org/whl/" + kind, "torch==" + TORCH + "+" + kind);
             status.accept("Stems 3/3 · Getting Demucs…", -1.0);
             uv(cancel, uv, "pip", "install", "--python", python, "--target", site().toString(), "demucs==" + DEMUCS, "numpy"); // demucs needs numpy but does not say so
             uv(cancel, uv, "cache", "clean");
-            Tools.run(List.of(python, "-c", "import torch, demucs.separate; print(torch.cuda.is_available())"), env(), l -> { }, l -> { }, cancel);
+            Tools.run(List.of(python, "-c", "import torch, demucs.separate"), env(), l -> { }, l -> { }, cancel);
             Files.writeString(ready(), "torch " + TORCH + "+" + kind + ", demucs " + DEMUCS + "\n");
             status.accept("Stems · Measuring how fast this computer is…", -1.0);
             try { measure(card(), cancel); } catch (IOException ignored) { /* only an estimate, and it can be measured later */ }
@@ -536,7 +559,7 @@ final class Stems {
 
     // ------------------------------------------------------------------ splitting
 
-    static boolean cardTrouble(String m) { return m != null && m.matches("(?is).*(cuda|out of memory|cudnn|kernel image|nvidia).*"); }
+    static boolean cardTrouble(String m) { return m != null && m.matches("(?is).*(cuda|\\bmps\\b|metal|out of memory|cudnn|kernel image|nvidia).*"); }
 
     private static final int BATCH = 10; // loads the model once per batch, while keeping temporary files small
     private static final java.util.regex.Pattern PERCENT = java.util.regex.Pattern.compile("(\\d{1,3})%\\|");
@@ -574,7 +597,8 @@ final class Stems {
                 log.accept("  Kept the existing stems of " + clashes.size() + (clashes.size() == 1 ? " song." : " songs."));
             }
         }
-        boolean gpu = !todo.isEmpty() && gpu(card());
+        Card card = todo.isEmpty() ? null : card();
+        boolean gpu = gpu(card), fast = Mlx.use(card);
         double base = 0, total = todo.size();
         int made = 0;
         for (List<Job> group : batches(todo)) {
@@ -600,7 +624,7 @@ final class Stems {
                     batch.add(j); wavs.add(wav.toString());
                 }
                 if (batch.isEmpty()) continue;
-                List<String> cmd = new ArrayList<>(List.of(python().toString(), "-m", "demucs", "-n", kind.model, "-d", gpu ? "cuda" : "cpu",
+                List<String> cmd = new ArrayList<>(List.of(python().toString(), "-m", "demucs", "-n", kind.model, "-d", gpu ? Os.GPU : "cpu",
                         "--float32", "--clip-mode", "none", "--shifts", String.valueOf(q.shifts), "--overlap", q.overlap, "-o", tmp.resolve("out").toString(), "--filename", "{track}/{stem}.{ext}"));
                 if (kind == Kind.VOCALS) cmd.addAll(List.of("--two-stems", "vocals"));
                 cmd.addAll(wavs);
@@ -618,14 +642,22 @@ final class Stems {
                     int k = Math.min(batch.size() - 1, (int) done);
                     status.accept("Stems " + (int) (from + k + 1) + "/" + (int) all + " · " + batch.get(k).song.getFileName(), (from + done) / all);
                 };
-                try { Tools.run(cmd, env(), l -> { }, watch, cancel); }
+                boolean split = false;
+                if (fast) try { Tools.run(Mlx.command(kind, q, tmp.resolve("out"), wavs), Mlx.env(), l -> { }, watch, cancel); split = true; }
+                catch (IOException e) {
+                    log.accept("  The MLX engine couldn't do this (" + e.getMessage() + "). Using the standard one instead.");
+                    fast = false;
+                    seen[0] = seen[1] = 0;
+                    Exporter.deleteTree(tmp.resolve("out"));
+                }
+                if (!split) try { Tools.run(cmd, env(), l -> { }, watch, cancel); }
                 catch (IOException e) {
                     if (!gpu || !cardTrouble(e.getMessage())) throw e;
                     // Better slow than not at all: do this and the remaining songs on the processor.
                     log.accept("  The graphics card couldn't do this (" + e.getMessage() + "). Using the processor instead, which is slower.");
                     gpu = false;
                     seen[0] = seen[1] = 0;
-                    cmd.set(cmd.indexOf("cuda"), "cpu");
+                    cmd.set(cmd.indexOf(Os.GPU), "cpu");
                     Exporter.deleteTree(tmp.resolve("out"));
                     Tools.run(cmd, env(), l -> { }, watch, cancel);
                 }

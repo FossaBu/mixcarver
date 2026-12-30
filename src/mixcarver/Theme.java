@@ -9,7 +9,7 @@ import java.awt.*;
 import java.awt.geom.*;
 import java.util.prefs.Preferences;
 
-/** The light and the dark look. Light is the normal Windows one, which can't be made dark, so dark is drawn here. */
+/** The light and the dark look. Light is the normal Windows one, which can't be made dark, so dark is drawn here. A Mac gets the drawn look for both. */
 public final class Theme {
     private Theme() { }
 
@@ -25,14 +25,16 @@ public final class Theme {
 
     static Preferences prefs() { return Preferences.userRoot().node(System.getProperty("mixcarver.settings", "mixcarver")); }
 
+    static boolean chosen() { return prefs().getBoolean("dark", false); }
+
     /** Before the first window is made. */
     static void start() {
-        dark = prefs().getBoolean("dark", false);
+        dark = chosen();
         look();
     }
 
     private static void look() {
-        try { UIManager.setLookAndFeel(dark ? new Night() : (LookAndFeel) Class.forName(UIManager.getSystemLookAndFeelClassName()).getDeclaredConstructor().newInstance()); }
+        try { UIManager.setLookAndFeel(dark || Os.MAC ? new Night() : (LookAndFeel) Class.forName(UIManager.getSystemLookAndFeelClassName()).getDeclaredConstructor().newInstance()); }
         catch (Exception e) {
             try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); } catch (Exception ignored) { }
         }
@@ -68,8 +70,14 @@ public final class Theme {
 
     // ------------------------------------------------------------------ the dark look
 
-    private static final ColorUIResource BACK = new ColorUIResource(0x1E1F27), FIELD = new ColorUIResource(0x17181F), EDGE = new ColorUIResource(0x3A3C48), BUTTON = new ColorUIResource(0x2B2D38),
-            HOT = new ColorUIResource(0x383B49), DOWN = new ColorUIResource(0x23252E), TEXT = new ColorUIResource(0xE8E9F0), DIM = new ColorUIResource(0x74778A), BLUE = new ColorUIResource(0x3F72F2), PICK = new ColorUIResource(0x2A3F73);
+    /** Light and dark again, in the kind that a look needs. The light ones are only seen on a Mac. */
+    private static final class Tone extends ColorUIResource {
+        private final int night;
+        Tone(int light, int night) { super(light); this.night = 0xFF000000 | night; }
+        @Override public int getRGB() { return dark ? night : super.getRGB(); }
+    }
+    private static final ColorUIResource BACK = new Tone(0xFFFFFF, 0x1E1F27), FIELD = new Tone(0xFFFFFF, 0x17181F), EDGE = new Tone(0xC9CAD6, 0x3A3C48), BUTTON = new Tone(0xF3F3F7, 0x2B2D38),
+            HOT = new Tone(0xE6E7EF, 0x383B49), DOWN = new Tone(0xD9DBE5, 0x23252E), TEXT = new Tone(0x1B1B2F, 0xE8E9F0), DIM = new Tone(0x9698A8, 0x74778A), BLUE = new Tone(0x2F62E6, 0x3F72F2), PICK = new Tone(0xD5E0FF, 0x2A3F73), THUMB = new Tone(0xC3C5D1, 0x4A4D5C);
 
     public static final class Night extends MetalLookAndFeel {
         Night() {
@@ -116,6 +124,7 @@ public final class Theme {
                 "Separator.foreground", EDGE, "Separator.background", BUTTON, "Table.background", BACK, "Table.focusCellHighlightBorder", new BorderUIResource(new EmptyBorder(0, 0, 0, 0)),
                 "OptionPane.background", BACK, "OptionPane.messageForeground", TEXT, "Panel.background", BACK, "ScrollPane.border", line, "SplitPane.background", BACK, "SplitPaneUI", BasicSplitPaneUI.class.getName(), "SplitPane.border", new BorderUIResource(new EmptyBorder(0, 0, 0, 0)), "SplitPaneDivider.border", new BorderUIResource(new EmptyBorder(0, 0, 0, 0))};
             d.putDefaults(all);
+            Os.keys(d);
             return d;
         }
     }
@@ -192,7 +201,7 @@ public final class Theme {
         @Override protected void paintTrack(Graphics g, JComponent c, Rectangle r) { g.setColor(BACK); g.fillRect(r.x, r.y, r.width, r.height); }
         @Override protected void paintThumb(Graphics g0, JComponent c, Rectangle r) {
             Graphics2D g = smooth(g0);
-            g.setColor(isDragging || isThumbRollover() ? DIM : new Color(0x4A4D5C));
+            g.setColor(isDragging || isThumbRollover() ? DIM : THUMB);
             g.fillRoundRect(r.x + 3, r.y + 3, r.width - 6, r.height - 6, 6, 6);
             g.dispose();
         }

@@ -29,12 +29,10 @@ class Grid extends JTable {
         putClientProperty("terminateEditOnFocusLost", Boolean.TRUE);
     }
 
-    private static boolean multi(InputEvent e) { return e.isShiftDown() || e.isControlDown(); }
-
     @Override protected void processMouseEvent(MouseEvent e) {
         if (e.getID() == MouseEvent.MOUSE_EXITED) hover(-1, -1);
         int r = rowAtPoint(e.getPoint()), c = columnAtPoint(e.getPoint());
-        if (SwingUtilities.isRightMouseButton(e)) {
+        if (Os.right(e)) {
             if (e.getID() == MouseEvent.MOUSE_PRESSED && r >= 0 && isEnabled()) {
                 if (isEditing()) getCellEditor().stopCellEditing();
                 if (!isRowSelected(r)) setRowSelectionInterval(r, r);
@@ -42,7 +40,7 @@ class Grid extends JTable {
             }
             return;
         }
-        if (r >= 0 && buttons.contains(c) && !multi(e)) {
+        if (r >= 0 && buttons.contains(c) && !Os.multi(e)) {
             if (e.getID() == MouseEvent.MOUSE_PRESSED) {
                 requestFocusInWindow();
                 if (isEditing()) getCellEditor().stopCellEditing();
@@ -54,7 +52,7 @@ class Grid extends JTable {
     }
 
     @Override protected void processMouseMotionEvent(MouseEvent e) {
-        if (e.getID() == MouseEvent.MOUSE_DRAGGED && !multi(e)) return;
+        if (e.getID() == MouseEvent.MOUSE_DRAGGED && !Os.multi(e)) return;
         super.processMouseMotionEvent(e);
         hover(rowAtPoint(e.getPoint()), columnAtPoint(e.getPoint()));
     }

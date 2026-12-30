@@ -89,6 +89,7 @@ public final class App extends Ui implements StemsBar.Host {
 
     public static void main(String[] args) {
         System.setProperty("awt.useSystemAAFontSettings", "on");
+        Os.start(Theme.chosen());
         Theme.start();
         SwingUtilities.invokeLater(() -> new App().start(List.of(args)));
     }
@@ -115,6 +116,7 @@ public final class App extends Ui implements StemsBar.Host {
         root.add(columns, BorderLayout.CENTER);
         root.add(bottomPanel(), BorderLayout.SOUTH);
         frame.setContentPane(root);
+        Os.quit(this::close);
         TransferHandler drop = new Drop();
         for (JComponent c : List.of(root, sourceList, items, songs, itemCards, log)) c.setTransferHandler(drop);
         bounds();
@@ -199,7 +201,7 @@ public final class App extends Ui implements StemsBar.Host {
             Object[] body = {"<html><body style='width:330px'><b>Keep your work for next time?</b><br><br><b>Keep</b>: your files, songs, ticks, edits, cuts and stem choices will be here when you open Mixcarver again." + (heard == null ? "" : " So will " + heard + " downloaded for Listen and cut, so nothing is downloaded twice.") + "<br><br>"
                     + "<b>Clear</b>: the files leave the list and your changes are forgotten. "
                     + (heard == null ? "" : heard + " downloaded for Listen and cut will be deleted too, so opening that again means a new download.<br><br>")
-                    + "Either way, your links stay in the list, and your own files and everything you have saved stay on your PC.</body></html>", Box.createVerticalStrut(4), always}, buttons = {"Keep", "Clear", "Cancel"};
+                    + "Either way, your links stay in the list, and your own files and everything you have saved stay on your " + Os.PC + ".</body></html>", Box.createVerticalStrut(4), always}, buttons = {"Keep", "Clear", "Cancel"};
             int r = JOptionPane.showOptionDialog(frame, body, "Close Mixcarver", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, buttons, buttons[0]);
             if (r != 0 && r != 1) return false;
             what = r == 0 ? OnClose.KEEP : OnClose.CLEAR;
@@ -413,7 +415,7 @@ public final class App extends Ui implements StemsBar.Host {
 
     /** Left click shows the picture large, right click offers the choices. */
     void picture(Song s, Grid g, int c, int row, MouseEvent e) {
-        if (SwingUtilities.isRightMouseButton(e) || c < 0) { pictures.menu(s, g, e.getX(), e.getY(), frame); return; }
+        if (Os.right(e) || c < 0) { pictures.menu(s, g, e.getX(), e.getY(), frame); return; }
         int[] at = {row};
         pictures.open(s, frame, d -> {
             int n = at[0] + d;
@@ -704,8 +706,8 @@ public final class App extends Ui implements StemsBar.Host {
     void setup() {
         boolean gone = prefs.getBoolean("gotEngine", false);
         itemStatus.setText(" ");
-        help(explain("One more step", (setupError != null ? "The engine couldn't be downloaded. " + setupError : gone ? "Part of the engine has disappeared since it was downloaded: " + String.join(", ", Tools.missing()) + ". Your antivirus has probably removed it." : "The app needs its engine to read links: " + String.join(", ", Tools.missing()) + ". These are free programs, downloaded once."),
-                busy ? "Wait until the download at the bottom has finished." : (setupError != null ? "Check your internet connection, then press Download engine again." : gone ? "Allow the folder " + Tools.OWN + " in your antivirus, then press Download engine again." : "Press Download engine.") + (current == null ? "" : " Your link loads by itself when it is done.")), true);
+        help(explain("One more step", (setupError != null ? "The engine couldn't be downloaded. " + setupError : gone ? "Part of the engine has disappeared since it was downloaded: " + String.join(", ", Tools.missing()) + ". " + (Os.MAC ? "" : "Your antivirus has probably removed it.") : "The app needs its engine to read links: " + String.join(", ", Tools.missing()) + ". These are free programs, downloaded once."),
+                busy ? "Wait until the download at the bottom has finished." : (setupError != null ? "Check your internet connection, then press Download engine again." : gone ? (Os.MAC ? "Press Download engine again." : "Allow the folder " + Tools.OWN + " in your antivirus, then press Download engine again.") : "Press Download engine.") + (current == null ? "" : " Your link loads by itself when it is done.")), true);
     }
 
     static String explain(Trouble t) { return explain(t.title, t.why, t.fix); }
@@ -737,7 +739,7 @@ public final class App extends Ui implements StemsBar.Host {
         clock.addActionListener(e -> {
             long sec = (System.nanoTime() - began) / 1_000_000_000L;
             if (!s.loading) clock.stop();
-            else if (current == s && sec >= 5) itemStatus.setText("Loading… " + sec + " s" + (sec < 60 ? "" : ". Your antivirus may be holding up yt-dlp."));
+            else if (current == s && sec >= 5) itemStatus.setText("Loading… " + sec + " s" + (sec < 60 ? "" : (Os.MAC ? "" : ". Your antivirus may be holding up yt-dlp.")));
         });
         clock.start();
         log("Reading " + s.url);

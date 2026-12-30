@@ -1,0 +1,39 @@
+#!/bin/bash
+# Builds Mixcarver.app and release/Mixcarver-<version>-mac.dmg. Runs on a Mac with an Apple chip and needs JDK 21 or newer (JAVA_HOME).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+VERSION=$(sed -n 's/^#define AppVersion "\(.*\)".*/\1/p' installer/Mixcarver.iss | tr -d '\r')
+JDK=${JAVA_HOME:-$(/usr/libexec/java_home -v 21+)}
+[ "$(uname -m)" = arm64 ] || { echo "This needs a Mac with an Apple chip."; exit 1; }
+
+OUT=build/mac
+rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/jar" "$OUT/Mixcarver.iconset" "$OUT/dmg" release
+"$JDK/bin/javac" -encoding UTF-8 --release 21 -d "$OUT/classes" src/mixcarver/*.java
+"$JDK/bin/jar" cfe "$OUT/jar/Mixcarver.jar" mixcarver.App -C "$OUT/classes" .
+"$JDK/bin/java" -Djava.awt.headless=true -cp "$OUT/classes" mixcarver.MakeIcon "$OUT/Mixcarver.iconset" mac
+iconutil -c icns -o "$OUT/Mixcarver.icns" "$OUT/Mixcarver.iconset"
+
+"$JDK/bin/jpackage" --type app-image --name Mixcarver --app-version "$VERSION" --vendor FossaBu \
+  --input "$OUT/jar" --main-jar Mixcarver.jar --main-class mixcarver.App --icon "$OUT/Mixcarver.icns" \
+  --mac-package-identifier io.github.fossabu.mixcarver --add-modules java.desktop,java.net.http,java.prefs,jdk.management,jdk.crypto.ec \
+  --jlink-options "--strip-debug --no-header-files --no-man-pages --compress=zip-6" --dest "$OUT"
+APP="$OUT/Mixcarver.app"
+cp LICENSE THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/"
+PLIST="$APP/Contents/Info.plist"
+put() { /usr/libexec/PlistBuddy -c "Delete :$1" "$PLIST" 2>/dev/null || true; /usr/libexec/PlistBuddy -c "Add :$1 $2 $3" "$PLIST"; }
+put LSMinimumSystemVersion string 14.0
+put LSApplicationCategoryType string public.app-category.music
+put NSAppSleepDisabled bool true
+for f in Desktop Documents Downloads RemovableVolumes; do put "NS${f}FolderUsageDescription" string "Mixcarver reads the music you add from here and saves to the folder you choose."; done
+/usr/libexec/PlistBuddy -c "Delete :NSRemovableVolumesFolderUsageDescription" "$PLIST"
+put NSRemovableVolumesUsageDescription string "Mixcarver reads the music you add from here and saves to the folder you choose."
+
+# "-" is a signature without a name, which an Apple chip insists on. With a paid Apple developer account: SIGN="Developer ID Application: ..."
+codesign --force --deep --sign "${SIGN:--}" "$APP"
+codesign --verify --deep --strict "$APP"
+
+cp -R "$APP" "$OUT/dmg/"; ln -s /Applications "$OUT/dmg/Applications"
+DMG="release/Mixcarver-$VERSION-mac.dmg"
+rm -f "$DMG"
+hdiutil create -quiet -volname Mixcarver -srcfolder "$OUT/dmg" -format UDZO "$DMG"
+echo "Built: $DMG"

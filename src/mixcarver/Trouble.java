@@ -51,8 +51,9 @@ final class Trouble extends IOException {
     static Trouble of(Site site, String list, String message) {
         String m = message == null ? "" : message, name = site.name();
         boolean yt = site.youtube();
-        if (has(m, "Cannot run program|CreateProcess error")) return new Trouble("Engine blocked", "Windows wouldn't start the engine. " + m, "Your antivirus or Windows security has probably blocked it. Allow the folder " + Tools.OWN + " there, then press Update engine at the top right and Try again.");
-        if (m.equals(SLOW)) return new Trouble("No answer", "The engine (yt-dlp) didn't finish reading this link.", "Press Try again. If it keeps happening, check whether your antivirus or firewall is blocking yt-dlp or deno, then press Update engine at the top right.");
+        if (has(m, "Cannot run program|CreateProcess error")) return new Trouble("Engine blocked", (Os.MAC ? "macOS" : "Windows") + " wouldn't start the engine. " + m, Os.MAC ? "Press Update engine at the top right, then Try again. If it keeps happening, look in System Settings > Privacy & Security for a message about it."
+                : "Your antivirus or Windows security has probably blocked it. Allow the folder " + Tools.OWN + " there, then press Update engine at the top right and Try again.");
+        if (m.equals(SLOW)) return new Trouble("No answer", "The engine (yt-dlp) didn't finish reading this link.", "Press Try again. If it keeps happening, check whether " + (Os.MAC ? "a firewall" : "your antivirus or firewall") + " is blocking yt-dlp or deno, then press Update engine at the top right.");
         if (has(m, "Failed to resolve|getaddrinfo|timed out|Connection (refused|reset|aborted)|Network is unreachable|Unable to connect"))
             return new Trouble("No connection", cap(name) + " couldn't be reached.", yt ? "Check your internet connection, then press Try again." : "Check your internet connection and the spelling of the link, then press Try again.");
         if (has(m, "not a bot|HTTP Error 429|Too Many Requests") || !yt && has(m, "HTTP Error 403")) {
