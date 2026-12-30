@@ -21,12 +21,25 @@ public final class SearchTest {
         return s;
     }
 
+    /** Asks for more, as the button does. */
+    static void more(Source s, String what) throws Exception {
+        List<Item> was = s.items; List<Found> lists = s.found;
+        int n = was.size() + lists.size();
+        long t = System.nanoTime();
+        int fresh = Search.add(s, Search.look(s));
+        Set<String> all = new HashSet<>(); for (Item i : s.items) all.add(i.page + i.id); for (Found f : s.found) all.add(f.url());
+        boolean order = s.items.subList(0, was.size()).equals(was) && s.found.subList(0, lists.size()).equals(lists);
+        for (int i = 0; i < s.items.size(); i++) order &= s.items.get(i).index == i + 1;
+        ok(String.format("%s: %d more in %.1f s, now %d, %s", what, fresh, (System.nanoTime() - t) / 1e9, all.size(), s.asked), fresh > 3 && all.size() == n + fresh && s.items.size() + s.found.size() == n + fresh && order);
+    }
+
     static void rules() throws Exception {
         ok("all sites at first", Search.on(false, "").size() == 4 && Search.on(true, "").size() == 2 && Search.label(false, "").equals("All sites"));
         String off = Search.flip(Search.In.YOUTUBE, false, "");
         ok("one off: " + off, !Search.on(false, off).contains(Search.In.YOUTUBE) && Search.label(false, off).equals("3 sites"));
         off = Search.flip(Search.In.MIXCLOUD, false, Search.flip(Search.In.SOUNDCLOUD, false, off));
         ok("one left: " + Search.label(false, off), Search.label(false, off).equals("HearThis.at"));
+        ok("sites that don't apply say so", Search.In.ARCHIVE.title(false).equals("Internet Archive (playlists only)") && Search.In.MIXCLOUD.title(true).equals("Mixcloud (songs only)") && Search.In.YOUTUBE.title(true).equals("YouTube"));
         ok("the last one stays on", Search.flip(Search.In.HEARTHIS, false, off).equals(off));
         ok("and back on", Search.flip(Search.In.YOUTUBE, false, off).equals("SOUNDCLOUD,MIXCLOUD"));
         Search.Query q = new Search.Query(true, List.of(Search.In.YOUTUBE, Search.In.ARCHIVE), "a: b, 50% & ü?");
@@ -43,10 +56,14 @@ public final class SearchTest {
             Source s = search(lists, List.of(in), a[0]);
             if (lists) {
                 ok(in + " lists", s.items.isEmpty() && s.found.size() > 3);
+                more(s, in + " lists");
                 if (in == Search.In.ARCHIVE) for (Found f : s.found.subList(0, 3)) { Source r = YouTube.source(f.url()); YouTube.load(r); ok("recording opens: " + r.title + ", " + r.items.size() + " songs", !r.items.isEmpty()); }
                 return null;
             }
             ok(in + " songs", s.found.isEmpty() && s.items.size() > 3 && s.items.stream().allMatch(i -> i.site().name().equals(in.label) && !i.checked && i.index > 0 && i.duration > 0));
+            Source again = new Session(Path.of("unused")).source(Session.maps(Json.parse(Json.write(List.of(Session.source(s, null, null, new HashMap<>()))))).get(0));
+            ok(in + " remembers how far it got", again.asked.equals(s.asked) && again.asked.get(in) == 1);
+            more(s, in + " songs"); more(again, in + " songs after a restart");
             Item i = null;
             double before = 0;
             for (Item x : s.items.stream().filter(x -> !x.preview && x.duration > 40).sorted(Comparator.comparingDouble(x -> x.duration)).limit(4).toList()) { // some are copy-protected, which only shows now
@@ -71,7 +88,11 @@ public final class SearchTest {
         for (Future<?> f : jobs) try { f.get(); } catch (ExecutionException e) { ok("failed: " + e.getCause(), false); }
         Source s = search(false, Search.all(false), a[0]);
         ok("mixed: the first four are from four sites", s.mixed() && s.missed == null && s.items.stream().limit(4).map(i -> i.site().name()).distinct().count() == 4);
-        search(true, Search.all(true), a[0]);
+        more(s, "mixed"); more(s, "mixed again");
+        more(search(true, Search.all(true), a[0]), "mixed lists");
+        s = search(false, List.of(Search.In.HEARTHIS, Search.In.MIXCLOUD), a.length > 1 ? a[1] : "josh woodward infinite");
+        int rounds = 0; while (Search.goesOn(s) && rounds++ < 12) Search.add(s, Search.look(s));
+        ok("comes to an end after " + rounds + " rounds with " + s.items.size() + ", " + s.asked, !Search.goesOn(s));
         try { search(false, List.of(Search.In.HEARTHIS), "qzxwvkjhgq"); ok("nothing found", false); } catch (Trouble t) { ok("nothing found: " + t.title, t.title.equals("Nothing found")); }
         pool.shutdown();
         System.out.println(bad == 0 ? "ALL FINE" : bad + " WRONG");

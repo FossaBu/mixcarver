@@ -16,7 +16,7 @@ final class Session {
     private FileChannel lock;
     private String last = "";
 
-    private Session(Path dir) { this.dir = dir; file = dir.resolve("work.json"); }
+    Session(Path dir) { this.dir = dir; file = dir.resolve("work.json"); }
 
     /** Null if another Mixcarver window already keeps its work there, or it can't be written. Tests keep nothing unless they name a folder. */
     static Session open() {
@@ -76,6 +76,7 @@ final class Session {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("url", s.url); m.put("title", s.title); m.put("wanted", s.wantedId); m.put("list", s.list);
         m.put("local", s.local); m.put("playlist", s.playlist); m.put("album", s.album); m.put("search", s.search); m.put("single", s.single);
+        if (!s.asked.isEmpty()) { Map<String, Object> n = new LinkedHashMap<>(); s.asked.forEach((k, v) -> n.put(k.name(), v)); m.put("asked", n); }
         m.put("items", s.items.stream().map(i -> item(i, i == drafted ? draft : null, pics)).toList());
         return m;
     }
@@ -137,6 +138,7 @@ final class Session {
         Source s = local ? Source.files() : new Source(Json.str(m, "url"), or(Json.str(m, "title"), ""));
         s.wantedId = Json.str(m, "wanted"); s.list = Json.str(m, "list");
         s.playlist = Json.bool(m, "playlist"); s.album = Json.bool(m, "album"); s.search = Json.bool(m, "search"); s.single = Json.bool(m, "single");
+        if (m.get("asked") instanceof Map<?, ?> n) for (Search.In i : Search.In.values()) if (n.get(i.name()) instanceof Number x) s.asked.put(i, x.intValue());
         s.restored = !local;
         s.items = new ArrayList<>();
         for (Map<String, Object> x : maps(m.get("items"))) try { s.items.add(item(x)); } catch (RuntimeException e) { /* one bad entry mustn't cost the others */ }

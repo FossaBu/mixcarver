@@ -60,7 +60,7 @@ public final class App extends Ui implements StemsBar.Host {
     JComboBox<Find> findBox;
     JButton sitesBtn;
     JList<Found> foundList;
-    JButton openBtn;
+    JButton openBtn, nextBtn;
     JCheckBox splitBox, fullBox, skipBox, squareBox;
     JComboBox<OnClose> closeBox;
     JLabel savedLabel;
@@ -441,12 +441,15 @@ public final class App extends Ui implements StemsBar.Host {
         foundList.getActionMap().put("open", new AbstractAction() { public void actionPerformed(ActionEvent e) { openFound(); } });
         openBtn = small("Open playlist", e -> openFound());
         openBtn.setVisible(false);
+        nextBtn = small("Show more", e -> showMore());
+        nextBtn.setToolTipText("Get the next results from every site that has more");
+        nextBtn.setVisible(false);
         itemCards.add(scroll(items), "songs"); itemCards.add(help, "help"); itemCards.add(scroll(foundList), "found");
         whyBtn = small("Why?", e -> JOptionPane.showMessageDialog(frame, explain(current.note), "Why only one song?", JOptionPane.INFORMATION_MESSAGE));
         whyBtn.setVisible(false);
         JPanel foot = new JPanel(new BorderLayout(8, 0));
         foot.setOpaque(false);
-        foot.add(itemStatus, BorderLayout.CENTER); foot.add(row(whyBtn, allSongsBtn, openBtn), BorderLayout.EAST);
+        foot.add(itemStatus, BorderLayout.CENTER); foot.add(row(whyBtn, nextBtn, allSongsBtn, openBtn), BorderLayout.EAST);
         return card("2", "Songs", "Tick to save, click to cut or split", tools, itemCards, foot);
     }
 
@@ -647,8 +650,9 @@ public final class App extends Ui implements StemsBar.Host {
         JPopupMenu m = new Theme.Menu();
         boolean lists = findLists();
         String off = prefs.get("searchOff", "");
-        for (Search.In in : Search.all(lists)) {
-            JCheckBoxMenuItem i = new JCheckBoxMenuItem(in.label, Search.on(lists, off).contains(in));
+        for (Search.In in : Search.In.values()) {
+            JCheckBoxMenuItem i = new JCheckBoxMenuItem(in.title(lists), Search.on(lists, off).contains(in));
+            i.setEnabled(in.has(lists));
             i.addActionListener(e -> { prefs.put("searchOff", Search.flip(in, lists, off)); sitesBtn.setText(sitesLabel()); chooseSites(); });
             m.add(i);
         }
@@ -783,7 +787,7 @@ public final class App extends Ui implements StemsBar.Host {
 
     void showSource(Source s) {
         ((CardLayout) itemCards.getLayout()).show(itemCards, "songs");
-        whyBtn.setVisible(false); openBtn.setVisible(false);
+        whyBtn.setVisible(false); openBtn.setVisible(false); nextBtn.setVisible(false);
         if (s != current) pictures.forget();
         current = s;
         boolean local = s == files;
@@ -847,7 +851,7 @@ public final class App extends Ui implements StemsBar.Host {
         if (!s.site().tested()) sourceStatus.setToolTipText(s.site().name() + " hasn't been tested with this app, so some things may be missing.");
         if (s.lists()) {
             sourceStatus.setText("Right-click a link for options.");
-            itemStatus.setText("Double-click one to open it." + (s.missed == null ? "" : " " + s.missed));
+            searched(s);
             foundList.setListData(s.found.toArray(new Found[0]));
             foundList.setSelectedIndex(0);
             foundList.ensureIndexIsVisible(0);
@@ -857,13 +861,56 @@ public final class App extends Ui implements StemsBar.Host {
         }
         whyBtn.setVisible(s.note != null);
         sourceStatus.setText("Right-click a link for options.");
-        itemStatus.setText(s.note != null ? "Only the linked song was added, not the list." : s.search ? "Tick the ones you want." + (s.missed == null ? "" : " " + s.missed) : s.items.size() > 1 && s.items.stream().anyMatch(i -> i.id.equals(s.wantedId))
+        itemStatus.setText(s.note != null ? "Only the linked song was added, not the list." : s.items.size() > 1 && s.items.stream().anyMatch(i -> i.id.equals(s.wantedId))
                 ? ONE_TICKED : s.items.size() + (s.items.size() == 1 ? " song" : " songs") + (s.site().tested() ? "" : ". The app hasn't been tested with " + s.site().name() + "."));
         if (s.items.size() == 1 && s.items.get(0).preview) itemStatus.setText("Only a short preview is available. Tick it to save that anyway.");
+        if (s.search) searched(s);
         int r = 0;
         for (int i = 0; i < s.items.size(); i++) if (s.items.get(i).id.equals(s.wantedId)) r = i;
         items.setRowSelectionInterval(r, r);
         items.scrollRectToVisible(items.getCellRect(r, 0, true));
+    }
+
+    /** The line and the button under the results of a search. */
+    private void searched(Source s) {
+        boolean on = Search.goesOn(s);
+        itemStatus.setText((s.lists() ? s.found.size() : s.items.size()) + " found" + (on ? "" : ", no more") + (s.missed == null ? "" : ". " + s.missed));
+        nextBtn.setVisible(on);
+        nextBtn.setEnabled(!s.more);
+        nextBtn.setText(s.more ? "Loading…" : "Show more");
+    }
+
+    /** Adds the next results of a search to the end of the list. Ticks, edits and the selection stay. */
+    void showMore() {
+        Source s = current;
+        if (s == null || s.more || !Search.goesOn(s)) return;
+        s.more = true;
+        searched(s);
+        List<Item> had = s.items;
+        pool.submit(() -> {
+            Search.Batch b = null;
+            String why = null;
+            try { b = Search.look(s); } catch (Throwable ex) { why = (ex instanceof Trouble t ? t : Trouble.of(s.site(), null, ex.getMessage())).why; }
+            Search.Batch got = b;
+            String bad = why;
+            SwingUtilities.invokeLater(() -> {
+                s.more = false;
+                if (s.items != had) return; // loaded again meanwhile
+                int songs = s.items.size(), lists = s.found.size();
+                if (got != null) log("Found " + Search.add(s, got) + " more for " + s.title + "."); else log("Couldn't get more for " + s.title + ": " + bad);
+                sourceList.repaint();
+                if (current != s) return;
+                searched(s);
+                if (bad != null) itemStatus.setText(bad);
+                if (s.found.size() > lists) {
+                    int at = foundList.getSelectedIndex();
+                    foundList.setListData(s.found.toArray(new Found[0]));
+                    foundList.setSelectedIndex(at);
+                    foundList.ensureIndexIsVisible(lists);
+                }
+                if (s.items.size() > songs) { itemModel.grow(s.items); items.scrollRectToVisible(items.getCellRect(songs, 0, true)); }
+            });
+        });
     }
 
     void loadRecent() {
@@ -1359,6 +1406,8 @@ public final class App extends Ui implements StemsBar.Host {
         List<Item> rows = List.of();
         final String[] cols = {"", "", "Title", "Length"};
         void set(List<Item> r) { rows = r; fireTableDataChanged(); }
+        /** The same rows with new ones after them, so the selection stays. */
+        void grow(List<Item> r) { int n = rows.size(); rows = r; fireTableRowsInserted(n, r.size() - 1); }
         void tick(java.util.function.Predicate<Item> p) { rows.forEach(i -> check(i, p.test(i))); refresh(); songModel.refresh(); showStems(); }
         void check(Item i, boolean on) {
             if (i.file == null) { i.checked = on; if (!on) { i.stems.on = false; if (cutting(i)) i.marks().forEach(m -> m.stems.on = false); } }

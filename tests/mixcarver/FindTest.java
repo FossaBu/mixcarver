@@ -27,6 +27,10 @@ public final class FindTest {
         LinksTest.shot(app.frame, a[0] + "2.png");
         LinksTest.ui(() -> app.showSource(s));
         ok("back to the results", app.openBtn.isVisible() && app.foundList.getModel().getSize() == s.found.size());
+        int lists = s.found.size();
+        LinksTest.ui(() -> { app.foundList.setSelectedIndex(2); app.nextBtn.doClick(); });
+        LinksTest.until(() -> !s.more);
+        ok("more playlists: " + app.itemStatus.getText(), s.found.size() > lists && app.foundList.getModel().getSize() == s.found.size() && app.foundList.getSelectedIndex() == 2);
         LinksTest.ui(() -> { app.saveRecent(); app.sources.clear(); app.loadRecent(); });
         Source again = Collections.list(app.sources.elements()).stream().filter(Source::lists).findFirst().orElse(null);
         ok("remembered as a search", again != null && again.search && !again.playlist);
@@ -34,7 +38,16 @@ public final class FindTest {
         Source songs = app.current;
         LinksTest.until(() -> !songs.loading);
         ok("songs are still found: " + songs.items.size(), !songs.lists() && !songs.items.isEmpty());
+        int first = songs.items.size();
+        Item ticked = songs.items.get(3);
+        LinksTest.ui(() -> { app.itemModel.check(ticked, true); app.items.setRowSelectionInterval(3, 3); app.nextBtn.doClick(); });
+        ok("shows that it is loading", !app.nextBtn.isEnabled() && app.nextBtn.getText().equals("Loading…"));
+        LinksTest.until(() -> !songs.more);
+        LinksTest.ui(() -> { });
+        ok("more songs: " + app.itemStatus.getText(), songs.items.size() > first && app.items.getRowCount() == songs.items.size() && ticked.checked && app.items.getSelectedRow() == 3 && app.nextBtn.isEnabled());
         LinksTest.shot(app.frame, a[0] + "3.png");
+        LinksTest.ui(() -> { app.showSource(p); }); ok("no such button for a playlist", !app.nextBtn.isVisible());
+        LinksTest.ui(() -> { app.showSource(songs); }); ok("but again for the search", app.nextBtn.isVisible());
         ok("a link stays a link", YouTube.source("https://www.youtube.com/playlist?list=PL123", true, Search.all(true)).playlist);
 
         Path dir = Files.createTempDirectory("mixcarver-find-");
