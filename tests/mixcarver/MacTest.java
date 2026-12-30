@@ -33,26 +33,34 @@ public final class MacTest {
         System.out.println("speed " + Stems.measure(card, () -> false));
 
         Path dir = Files.createTempDirectory("mixcarver-mactest"), song = dir.resolve("Tone.flac");
-        Tools.run(List.of(Tools.need("ffmpeg").toString(), "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=220:d=20", "-f", "lavfi", "-i", "anoisesrc=d=20:a=0.05", "-filter_complex", "amix=2", "-ar", "44100", "-ac", "2", song.toString()), l -> { }, () -> false);
+        // Half a minute of real music, because engines guess differently about what a test tone is: "Bags of Water" by Josh Woodward, CC BY 3.0, from the Internet Archive.
+        Tools.run(List.of(Tools.need("yt-dlp").toString(), "--playlist-items", "1", "-f", "bestaudio/best", "-o", dir.resolve("whole").toString(), "https://archive.org/details/jamendo-130638"), l -> { }, () -> false);
+        Tools.run(List.of(Tools.need("ffmpeg").toString(), "-loglevel", "error", "-y", "-ss", "60", "-t", "30", "-i", dir.resolve("whole").toString(), "-map", "0:a:0", "-ar", "44100", "-ac", "2", song.toString()), l -> { }, () -> false);
         float[] mix = sound(song);
         Map<String, float[]> first = null;
-        for (boolean fast : new boolean[]{false, true}) {
-            String who = fast ? "demucs-mlx" : "demucs";
+        Map<String, Double> usual = new HashMap<>(); // the standard engine against itself: it starts at random places, so no two runs are the same
+        for (int run = 0; run < 3; run++) {
+            boolean fast = run == 2;
+            String who = fast ? "demucs-mlx" : run == 1 ? "demucs again" : "demucs";
             if (fast) {
                 Mlx.install(s -> System.out.println("      " + s), () -> false);
                 ok("demucs-mlx installed", Mlx.installed());
                 Stems.processorOnly = false; Mlx.chosen = true;
                 ok("demucs-mlx is used", Mlx.use(Stems.card()));
-                System.out.println("speed " + Stems.speed(Stems.card()));
+                Stems.Speed fresh = Stems.speed(Stems.card()), later = Stems.measure(Stems.card(), () -> false);
+                System.out.println("speed " + fresh + " then " + later);
+                ok("the download doesn't count as time", fresh.start() < later.start() * 3 + 10);
                 box(shots);
             }
             for (Stems.Kind k : new Stems.Kind[]{Stems.Kind.FOUR, Stems.Kind.VOCALS}) {
+                if (run == 1 && k != Stems.Kind.FOUR) continue;
+                long began = System.nanoTime();
                 Path d = Files.createDirectories(dir.resolve(who + k)), copy = Files.copy(song, d.resolve("Tone.flac"));
                 List<String> said = new ArrayList<>();
                 List<Double> steps = Collections.synchronizedList(new ArrayList<>());
                 int n = Stems.split(List.of(new Stems.Job(copy, Stems.Recipe.all(k, k == Stems.Kind.VOCALS ? Stems.Quality.HIGH : Stems.Quality.NORMAL, Stems.Format.FLAC), Stems.Folders.ONE, null)), false, c -> Stems.Choice.REPLACE,
                         l -> { said.add(l); System.out.println("     " + l); }, (s, p) -> { if (p >= 0) steps.add(p); }, () -> false);
-                ok(who + " split into " + k, n == 1);
+                ok(who + " split into " + k + " in " + (System.nanoTime() - began) / 1_000_000_000 + " s", n == 1);
                 ok(who + " did it itself", said.stream().noneMatch(l -> l.contains("instead")) || !fast && trouble != null);
                 boolean up = !steps.isEmpty(); for (int j = 1; j < steps.size(); j++) up &= steps.get(j) >= steps.get(j - 1);
                 ok(who + " progress only goes up " + steps, up);
@@ -62,7 +70,14 @@ public final class MacTest {
                 for (float[] p : parts.values()) for (int j = 0; j < Math.min(sum.length, p.length); j++) sum[j] += p[j];
                 System.out.printf(Locale.ROOT, "      %s: the parts together differ from the song by %.0f dB%n", who, off(mix, sum));
                 ok(who + " parts add up", off(mix, sum) < -15 && parts.values().stream().allMatch(p -> Math.abs(p.length - mix.length) < 9000));
-                if (k == Stems.Kind.FOUR) { if (!fast) first = parts; else for (String p : k.parts) System.out.printf(Locale.ROOT, "      %s: the two engines differ by %.0f dB%n", p, off(first.get(p), parts.get(p))); }
+                if (k == Stems.Kind.FOUR) {
+                    if (run == 0) first = parts;
+                    else for (String p : k.parts) {
+                        double o = off(first.get(p), parts.get(p));
+                        System.out.printf(Locale.ROOT, "      %s: %s differs from the first run by %.1f dB%n", p, who, o);
+                        if (run == 1) usual.put(p, o); else ok(p + " as close as the standard engine is to itself", o < usual.get(p) + 4);
+                    }
+                }
             }
         }
         Exporter.deleteTree(dir);

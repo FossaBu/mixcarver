@@ -57,8 +57,11 @@ final class Mlx {
                 a = time.time()
                 import numpy as np
                 from demucs_mlx.api import Separator
+                b = time.time()
+                Separator('htdemucs') # downloads the model the first time, which must not count
+                c = time.time()
                 s = Separator('htdemucs')
-                load = time.time() - a
+                load = b - a + time.time() - c
                 x = (np.random.default_rng(1).standard_normal((2, 44100 * 60)) * 0.1).astype('float32')
                 def go():
                     b = time.time()
