@@ -279,7 +279,9 @@ public final class SelfTest {
         eq("tags", tags.toString(), "{title=a=b\nsecond}");
         eq("chapter", ch.get(0).start + ch.get(0).title, "1.5Ch;1");
         eq("time shown", Timestamps.show(200.4933) + " " + Timestamps.show(200) + " " + Timestamps.show(59.999), "3:20.49 3:20 1:00");
-        for (String[] t : new String[][]{{"NVIDIA GeForce RTX 3090, 24576, 610.88, 8.6", "cu130"}, {"NVIDIA GeForce GTX 1080, 8192, 581.15, 6.1", "cu126"}, {"NVIDIA GeForce RTX 2060, 6144, 552.22, 7.5", "cu126"},
+        eq("Apple chip", Stems.apple(List.of("Apple M4 Max", "137438953472")) + " " + Stems.apple(List.of("Intel(R) Core(TM) i9", "1")), "Card[name=Apple M4 Max, memory=131072, driver=0.0, generation=0.0] null");
+        if (Os.MAC) eq("Mac version", Stems.build(Stems.apple(List.of("Apple M1", "17179869184"))), "mps");
+        else for (String[] t : new String[][]{{"NVIDIA GeForce RTX 3090, 24576, 610.88, 8.6", "cu130"}, {"NVIDIA GeForce GTX 1080, 8192, 581.15, 6.1", "cu126"}, {"NVIDIA GeForce RTX 2060, 6144, 552.22, 7.5", "cu126"},
                 {"NVIDIA GeForce RTX 5070, 12282, 576.02, 12.0", "cu128"}, {"NVIDIA GeForce GTX 1650, 4096, 591.44, 7.5", "cu130"}, {"NVIDIA GeForce GT 1030, 2048, 581.15, 6.1", "cu126"}, {"NVIDIA GeForce GTX 780, 3072, 475.14, 3.5", "cpu"}})
             eq(t[0], Stems.build(Stems.card(t[0])), t[1]);
         var six = new Stems.Recipe(Stems.Kind.SIX, List.of("Drums", "Bass"), Stems.Quality.HIGH, Stems.Format.WAV);

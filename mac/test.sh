@@ -8,5 +8,7 @@ rm -rf build/t; mkdir -p build/t build/mac/shots
 # the Java inside the finished app, if there is one, so that a missing part of it shows up here
 JAVA=build/mac/Mixcarver.app/Contents/runtime/Contents/Home/bin/java
 [ -x "$JAVA" ] || JAVA="$JDK/bin/java"
-"$JAVA" -cp build/t mixcarver.SelfTest
-"$JAVA" -Dmixcarver.home="$PWD/build/mac/home" -Dmixcarver.settings=mixcarver-test -cp build/t mixcarver.MacTest build/mac/shots
+bad=0
+"$JAVA" -cp build/t mixcarver.SelfTest || bad=1
+"$JAVA" -Dmixcarver.home="$PWD/build/mac/home" -Dmixcarver.settings=mixcarver-test -cp build/t mixcarver.MacTest build/mac/shots || bad=1
+exit $bad
