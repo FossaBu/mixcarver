@@ -457,7 +457,7 @@ public final class App extends Ui implements StemsBar.Host {
 
     /** Left click shows the picture large, right click offers the choices. */
     void picture(Song s, Grid g, int c, int row, MouseEvent e) {
-        if (Os.right(e) || c < 0) { pictures.menu(s, g, e.getX(), e.getY(), frame); return; }
+        if (Os.right(e) || c < 0) { pictures.menu(s, frame, s.item().file != null ? null : () -> web(s.item().link())).show(g, e.getX(), e.getY()); return; }
         int[] at = {row};
         pictures.open(s, frame, d -> {
             int n = at[0] + d;
@@ -785,7 +785,16 @@ public final class App extends Ui implements StemsBar.Host {
     }
     private static String esc(String s) { return s.replace("&", "&amp;").replace("<", "&lt;"); }
 
-    void openLink(Source s) { try { Desktop.getDesktop().browse(java.net.URI.create(s.url)); } catch (Exception ex) { log("Couldn't open the browser: " + ex.getMessage()); } }
+    interface Browser { void open(java.net.URI page) throws Exception; }
+    Browser browser = u -> Desktop.getDesktop().browse(u);
+
+    void openLink(Source s) { web(s.url); }
+
+    /** Only web pages: the address comes from a site, and anything else could start a program. */
+    void web(String url) {
+        if (!url.matches("(?i)https?://.+")) { log("That isn't a web page: " + url); return; }
+        try { browser.open(java.net.URI.create(url)); } catch (Exception ex) { log("Couldn't open the browser: " + ex.getMessage()); }
+    }
 
     void showSource(Source s) {
         ((CardLayout) itemCards.getLayout()).show(itemCards, "songs");

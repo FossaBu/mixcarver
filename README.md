@@ -107,6 +107,8 @@ SoundCloud only gives out 30 seconds of some songs, which are marked *Preview on
 ### Hearing how a song starts
 Click the play sign at the end of a song's row to hear its first 30 seconds, and click it again to stop. For a song behind a link, the app first downloads just that part in low quality, usually less than 1 MB. That takes about 5 to 15 seconds, or less if the song's details have already loaded. These pieces are deleted when you close the app, and they are never used for saving.
 
+To see where a song comes from, right-click it and choose **Open source page**. Its page opens in your browser.
+
 ### Keeping your work
 Your files, ticks, edits, cuts and stem choices are saved every few seconds, so they come back after a crash. That includes cuts you are still making in *Listen and cut*, which come back as *Recovered cuts*.
 
@@ -227,7 +229,7 @@ Sponsor messages spoken in a mix are part of the audio. Untick them, or cut arou
 ## Build
 - `build.bat` compiles with the Android Studio JDK (or `%JAVA_HOME%`) into `dist\`.
 - `build-installer.bat` also makes `release\Mixcarver-Setup-<version>.exe` with Inno Setup 6.
-- `test.bat` runs the offline checks. If `ffmpeg` is installed in the app, it also cuts files in every format and listens to the result. `Live`, `LinksTest`, `LinkWindowTest`, `CutterTest`, `SheetTest`, `OneTrack`, `SessionTest`, `SitesTest`, `SearchTest`, `FindTest`, `TasteTest`, `StemsLive`, `StemInstall` and `WindowTest` in `tests\` do real downloads or installs.
+- `test.bat` runs the offline checks. If `ffmpeg` is installed in the app, it also cuts files in every format and listens to the result. `Live`, `LinksTest`, `LinkWindowTest`, `CutterTest`, `SheetTest`, `OneTrack`, `SessionTest`, `SitesTest`, `SearchTest`, `FindTest`, `TasteTest`, `PageTest`, `StemsLive`, `StemInstall` and `WindowTest` in `tests\` do real downloads or installs.
 
 ## How it relates to yt-dlp
 Mixcarver is a window around [yt-dlp](https://github.com/yt-dlp/yt-dlp), a widely used open-source project that does all the reading and fetching of online audio. The app adds the song list, tag editing, cutting and stem splitting. It is not affiliated with yt-dlp, and yt-dlp is not included here: the app fetches the official release when you ask it to.
