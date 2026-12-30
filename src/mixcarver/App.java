@@ -72,6 +72,7 @@ public final class App extends Ui implements StemsBar.Host {
     JComponent logPane;
     final Pictures pictures = new Pictures(this::mode, () -> squareBox != null && squareBox.isSelected(), this::repaintTables, this::log, prefs);
     volatile boolean cancel, busy;
+    private Phones phones;
 
     /** What happens to the work on the list when the app is closed. */
     enum OnClose {
@@ -126,6 +127,13 @@ public final class App extends Ui implements StemsBar.Host {
         frame.setVisible(true);
         link.requestFocusInWindow();
         updateEngine();
+        phones = new Phones(new Phones.Host() {
+            public boolean begin(String what) { return onScreen(() -> { if (busy) return false; setBusy(true); log(what); return true; }); }
+            public void end(String what) { onScreen(() -> { setBusy(false); progress.setIndeterminate(false); progress.setValue(0); progressLabel.setText(what); log(what); return true; }); }
+            public java.util.function.BooleanSupplier cancel() { return () -> cancel; }
+            public void log(String m) { App.this.log(m); }
+            public void status(String t, double f) { App.this.status(t, f); }
+        }, prefs.getBoolean("phones", false));
         restore();
         if (current == null) showSource(null);
         List<Path> paths = new ArrayList<>();
@@ -321,7 +329,9 @@ public final class App extends Ui implements StemsBar.Host {
         engineBtn = small("Update engine", e -> installEngine(Tools.NAMES));
         JPanel right = new JPanel(new GridBagLayout());
         right.setOpaque(false);
-        right.add(row(Theme.button(), engineBtn));
+        JButton phone = small("Phone…", e -> new PhoneBox(frame, phones, v -> prefs.putBoolean("phones", v)).setVisible(true));
+        phone.setToolTipText("Let Mixcarver on your phone use this computer to split songs into stems");
+        right.add(row(Theme.button(), phone, engineBtn));
         h.add(right, BorderLayout.EAST);
         JPanel all = new JPanel(new BorderLayout());
         all.add(h, BorderLayout.CENTER); all.add(new Stripes(), BorderLayout.SOUTH);
@@ -1053,6 +1063,13 @@ public final class App extends Ui implements StemsBar.Host {
 
     /** Tells the bar which songs its options are about. */
     void showStems() { stems.show(Arrays.stream(songs.getSelectedRows()).mapToObj(r -> pick(songModel.rows.get(r))).toList(), songModel.rows.size()); }
+
+    /** Runs something on the window's own thread and waits for the answer. */
+    private static boolean onScreen(java.util.function.BooleanSupplier job) {
+        boolean[] r = {false};
+        try { SwingUtilities.invokeAndWait(() -> r[0] = job.getAsBoolean()); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } catch (java.lang.reflect.InvocationTargetException e) { throw new IllegalStateException(e.getCause()); }
+        return r[0];
+    }
 
     public JFrame frame() { return frame; }
     public boolean busy() { return busy; }

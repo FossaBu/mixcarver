@@ -187,6 +187,23 @@ Both run the same Demucs models. Click **Runs on** next to the stem options to c
 
 To compare them, split the same song with each. The app asks about stems that already exist, so use a copy of the song with another name for the second one.
 
+## Split songs for your phone
+[Mixcarver for Android](https://github.com/FossaBu/mixcarver-android) can send songs to this computer to be split, and gets the stems back. That is much faster than on the phone, and the phone stays cool.
+
+1. Set up stems here first: tick **Split into stems** and press **Install**.
+2. Connect the two: use the same Wi-Fi (the phone's hotspot works too), or a USB cable with **USB tethering** turned on in the phone's settings.
+3. Press **Phone…** at the top right, then **Pair a phone**.
+4. On the phone, open **Settings** in Mixcarver and tap **Connect** next to *Computer*, under *Stems*.
+5. Check that both show the same six digits, and press **Yes, the same** on both.
+
+Mixcarver has to be open here for the phone to use it. If it is busy with its own work, the phone waits. **Cancel** stops the phone's song too.
+
+- It is off until you pair a phone. **Phone…** also lets you switch it off or remove a phone.
+- **If they don't find each other:** some routers, and most guest and public Wi-Fi networks, keep devices apart. Use the cable or the phone's hotspot there. The computer may then use the phone's mobile data for its internet.
+- Songs are encrypted on the way and don't go over the internet. The copies made here are deleted after each song. Paired phones are kept in `~/.mixcarver/phones.json`.
+
+This is new: it has been tested by cable with one phone and a Windows PC, and not yet on a Mac.
+
 ## Sponsor messages
 Sponsor messages spoken in a mix are part of the audio. Untick them, or cut around them, in the track list.
 
