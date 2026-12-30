@@ -643,7 +643,14 @@ final class Stems {
                     status.accept("Stems " + (int) (from + k + 1) + "/" + (int) all + " · " + batch.get(k).song.getFileName(), (from + done) / all);
                 };
                 boolean split = false;
-                if (fast) try { Tools.run(Mlx.command(kind, q, tmp.resolve("out"), wavs), Mlx.env(), l -> { }, watch, cancel); split = true; }
+                if (fast) try {
+                    Mlx.run(Mlx.command(kind, q, tmp.resolve("out"), wavs), () -> {
+                        log.accept("  The graphics chip took too long, so the MLX engine is trying again in smaller steps.");
+                        seen[0] = seen[1] = 0;
+                        Exporter.deleteTree(tmp.resolve("out"));
+                    }, l -> { }, watch, cancel);
+                    split = true;
+                }
                 catch (IOException e) {
                     log.accept("  The MLX engine couldn't do this (" + e.getMessage() + "). Using the standard one instead.");
                     fast = false;

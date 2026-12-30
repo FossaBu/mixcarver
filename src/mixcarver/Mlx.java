@@ -24,10 +24,26 @@ final class Mlx {
     /** True if songs will be split with this engine. */
     static boolean use(Stems.Card c) { return chosen && Stems.gpu(c) && installed(); }
 
+    /** Gives the chip its work in the smallest pieces. Slower, but macOS stops a program whose piece takes the chip too long. Stays on once that has happened. */
+    static volatile boolean gentle;
+
+    /** Runs one of the scripts here, and once more gently if the chip gave up. "again" is called before the second try. */
+    static void run(List<String> cmd, Runnable again, Consumer<String> onLine, Consumer<String> onErr, BooleanSupplier cancel) throws IOException, InterruptedException {
+        try { Tools.run(cmd, env(), onLine, onErr, cancel); }
+        catch (IOException e) {
+            if (gentle || !String.valueOf(e.getMessage()).contains("[METAL]")) throw e;
+            gentle = true;
+            again.run();
+            Tools.run(cmd, env(), onLine, onErr, cancel);
+        }
+    }
+
     static Map<String, String> env() {
         Map<String, String> m = Stems.env();
         m.put("PYTHONPATH", site().toString());
         m.put("DEMUCS_MLX_CACHE_DIR", Stems.DIR.resolve("models").resolve("mlx").toString());
+        m.put("MIXCARVER_BATCH", gentle ? "1" : "auto");
+        if (gentle) { m.put("MLX_MAX_OPS_PER_BUFFER", "8"); m.put("MLX_MAX_MB_PER_BUFFER", "16"); }
         return m;
     }
 
@@ -52,15 +68,15 @@ final class Mlx {
     static Stems.Speed measure(String name, BooleanSupplier cancel) throws IOException, InterruptedException {
         double[] t = new double[2];
         boolean[] got = {false};
-        Tools.run(List.of(Stems.python().toString(), "-c", """
-                import time
+        run(List.of(Stems.python().toString(), "-c", """
+                import os, time
                 a = time.time()
                 import numpy as np
                 from demucs_mlx.api import Separator
                 b = time.time()
                 Separator('htdemucs') # downloads the model the first time, which must not count
                 c = time.time()
-                s = Separator('htdemucs')
+                s = Separator('htdemucs', batch_size=os.environ['MIXCARVER_BATCH'])
                 load = b - a + time.time() - c
                 x = (np.random.default_rng(1).standard_normal((2, 44100 * 60)) * 0.1).astype('float32')
                 def go():
@@ -70,7 +86,7 @@ final class Mlx {
                 w = go()
                 n = min(go(), go())
                 print('SPEED', load + max(0, w - n), n)
-                """), env(), l -> { if (l.startsWith("SPEED ")) { String[] p = l.split(" "); t[0] = Double.parseDouble(p[1]); t[1] = Double.parseDouble(p[2]); got[0] = true; } }, l -> { }, cancel);
+                """), () -> { }, l -> { if (l.startsWith("SPEED ")) { String[] p = l.split(" "); t[0] = Double.parseDouble(p[1]); t[1] = Double.parseDouble(p[2]); got[0] = true; } }, l -> { }, cancel);
         if (!got[0]) throw new IOException("The speed couldn't be measured.");
         return new Stems.Speed(name, t[0] + 1, t[1]);
     }
@@ -126,7 +142,7 @@ final class Mlx {
                 import mlx.core as mx
                 from demucs_mlx.api import Separator
                 from demucs_mlx.apply_mlx import apply_model
-                s = Separator(model, shifts=shifts, overlap=overlap)
+                s = Separator(model, shifts=shifts, overlap=overlap, batch_size=os.environ['MIXCARVER_BATCH'])
                 for path in sys.argv[6:]:
                     mix = mx.array(read(path))
                     got = apply_model(s.model, mix[None, ...], shifts=shifts, split=True, overlap=overlap, batch_size=s.batch_size, _check_cancel=step)

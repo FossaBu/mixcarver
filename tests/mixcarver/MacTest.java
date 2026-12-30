@@ -39,10 +39,11 @@ public final class MacTest {
         float[] mix = sound(song);
         Map<String, float[]> first = null;
         Map<String, Double> usual = new HashMap<>(); // the standard engine against itself: it starts at random places, so no two runs are the same
-        for (int run = 0; run < 3; run++) {
-            boolean fast = run == 2;
-            String who = fast ? "demucs-mlx" : run == 1 ? "demucs again" : "demucs";
-            if (fast) {
+        for (int run = 0; run < 4; run++) {
+            boolean fast = run >= 2;
+            String who = run == 3 ? "demucs-mlx gently" : fast ? "demucs-mlx" : run == 1 ? "demucs again" : "demucs";
+            if (run == 3) { System.out.println("      gentle was " + Mlx.gentle); Mlx.gentle = true; }
+            if (run == 2) {
                 Mlx.install(s -> System.out.println("      " + s), () -> false);
                 ok("demucs-mlx installed", Mlx.installed());
                 Stems.processorOnly = false; Mlx.chosen = true;
@@ -53,7 +54,7 @@ public final class MacTest {
                 box(shots);
             }
             for (Stems.Kind k : new Stems.Kind[]{Stems.Kind.FOUR, Stems.Kind.VOCALS}) {
-                if (run == 1 && k != Stems.Kind.FOUR) continue;
+                if (run % 2 == 1 && k != Stems.Kind.FOUR) continue;
                 long began = System.nanoTime();
                 Path d = Files.createDirectories(dir.resolve(who + k)), copy = Files.copy(song, d.resolve("Tone.flac"));
                 List<String> said = new ArrayList<>();
@@ -62,7 +63,7 @@ public final class MacTest {
                         l -> { said.add(l); System.out.println("     " + l); }, (s, p) -> { if (p >= 0) steps.add(p); }, () -> false);
                 ok(who + " split into " + k + " in " + (System.nanoTime() - began) / 1_000_000_000 + " s", n == 1);
                 ok(who + " did it itself", said.stream().noneMatch(l -> l.contains("instead")) || !fast && trouble != null);
-                boolean up = !steps.isEmpty(); for (int j = 1; j < steps.size(); j++) up &= steps.get(j) >= steps.get(j - 1);
+                boolean up = !steps.isEmpty(); for (int j = 1; j < steps.size(); j++) up &= steps.get(j) >= steps.get(j - 1) || said.stream().anyMatch(l -> l.contains("smaller steps"));
                 ok(who + " progress only goes up " + steps, up);
                 Map<String, float[]> parts = new TreeMap<>();
                 for (String p : k.parts) parts.put(p, sound(d.resolve("Stems").resolve("Tone (" + p + ").flac")));
