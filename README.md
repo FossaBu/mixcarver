@@ -99,13 +99,21 @@ If any are missing, the app offers to download them when you first add a link or
 **If downloads start failing, press Update engine first.** Sites change often, and yt-dlp releases follow.
 
 ## Use
-1. **Links and files**: paste a playlist, album, song or channel link, or type words to search, and press Enter. A link to a song *inside* a playlist loads the playlist with only that song ticked.
+1. **Links and files**: paste a playlist, album, song or channel link, or type words to [search](#searching), and press Enter. A link to a song *inside* a playlist loads the playlist with only that song ticked.
    For music you already have, press **Add files** or **Add folder**, or drop files, folders and `.cue` sheets anywhere on the window. It reads MP3, M4A, AAC, FLAC, WAV, AIFF, OGG and OPUS. They appear together as *Files on this Mac*. Your original files are never changed.
 2. **Songs**: tick what you want. *Only selected* unticks everything else. Select one or more to see their tracks.
 3. **Tracks and stems**: double-click an artist, title or start time to change it, and click a picture to see it large. A mix shows the tracks it will be cut into: untick the ones you don't want. Press **+ Stems** on any song you want split.
 4. Choose the format and press **Download** or, for files, **Save**.
 
 The save folder, format and *Square* are remembered separately for links and for files.
+
+### Searching
+Type words instead of a link. Under the box, choose what to find and where:
+- **Songs** searches YouTube, SoundCloud, Mixcloud and HearThis.at. Mixcloud and HearThis.at are mostly long mixes and radio shows. Tick the results you want.
+- **Playlists** searches YouTube's playlists and the recordings of the Internet Archive, such as concerts and albums. Double-click one to open it.
+- The button next to it switches each site on or off, down to a single one. One site gives up to 20 results, and several give up to 10 each. If a site doesn't answer, the app says so and shows the others.
+
+SoundCloud only gives out 30 seconds of some songs, which are marked *Preview only*. Some others are copy-protected, which shows when you select them. Your words are sent to the sites that are switched on, and to no others. Bandcamp and Audius can't be searched here, but their links work.
 
 ### Keeping your work
 Your files, ticks, edits, cuts and stem choices are saved every few seconds, so they come back after a crash. That includes cuts you are still making in *Listen and cut*, which come back as *Recovered cuts*.
@@ -119,7 +127,7 @@ When you close the app, it asks whether to keep your work for next time or clear
 - *Listen and cut* is for mixes without a track list. It plays the mix and shows its sound as a picture. Press **Cut here** (or M) where a new track starts, then drag a cut or use the 0.1 second buttons to fine-tune it, and type the names.
   - **Play** goes on through all the cuts. **Play this track** plays only the selected track and stops at the next cut. A click in the picture plays on from there.
   - Drag the play line to hear where you are. This pauses playing. The music keeps its own pitch however slowly or fast you drag, and dragging backwards plays it in reverse. Very fast drags play short stretches of it instead. When you stop moving, the sound stops too, even with the button still down.
-  - Zoom the lower picture with the mouse wheel or the Zoom buttons, from 10 minutes down to 2 seconds. Drag the grip under it to make it taller.
+  - Zoom the lower picture with the mouse wheel or the Zoom buttons, from 10 minutes down to 2 seconds. It starts at 20 seconds for every song. Drag the grip under it to make it taller.
   - Tick *Fade in* or *Fade out* and set the seconds to fade the selected tracks. **Same for every track** fades them all. You hear the fades when you play the mix, and the picture shows them. **Play the fade out** plays only that part of a track. With *Same as the file* or *M4A*, tracks with a fade are encoded once more at high quality, because sound that changes can't be copied as it is. The others are still copied without loss.
   - *Speed* plays from half to four times as fast at the same pitch. It doesn't change what is saved.
   - Nothing is streamed: a song from a link is downloaded in full first, and saving uses that same download. It is kept, so it isn't downloaded again the next time, until you choose **Clear** when closing the app. While this window is open, it also uses about 170 MB of disk space for each hour of sound.
@@ -148,7 +156,7 @@ For files:
 
 ## Output
 - Playlists and albums: `<Save to>\<Playlist>\01 - Artist - Title.mp3`. A complete download also gets an `.m3u8`.
-- Single songs from links: `<Save to>\Singles\`
+- Single songs from links, and songs picked from a search: `<Save to>\Singles\`
 - Files: `<Save to>\Artist - Title.mp3`, with the track number first if the file has one.
 - Mixes: their own folder, one file per track. *Also keep the uncut mix* adds the whole file with chapters and a `.cue`, and puts the tracks in `Tracks\`.
 
@@ -202,7 +210,7 @@ Mixcarver has to be open here for the phone to use it. If it is busy with its ow
 - **If they don't find each other:** some routers, and most guest and public Wi-Fi networks, keep devices apart. Use the cable or the phone's hotspot there. The computer may then use the phone's mobile data for its internet.
 - Songs are encrypted on the way and don't go over the internet. The copies made here are deleted after each song. Paired phones are kept in `~/.mixcarver/phones.json`.
 
-This is new: it has been tested by cable with one phone and a Windows PC, and not yet on a Mac.
+This is new: it has been tested over Wi-Fi and by cable, with one phone and a Windows PC, but not yet on a Mac.
 
 ## Sponsor messages
 Sponsor messages spoken in a mix are part of the audio. Untick them, or cut around them, in the track list.
@@ -210,7 +218,7 @@ Sponsor messages spoken in a mix are part of the audio. Untick them, or cut arou
 ## Sites
 | Site | What works |
 |---|---|
-| YouTube, YouTube Music | Songs, playlists, albums, mixes, channels and search |
+| YouTube, YouTube Music | Songs, playlists, albums, mixes and channels |
 | SoundCloud | Songs, sets and artist pages. Some songs are previews or locked |
 | Bandcamp | Songs and albums, as the stream the page plays |
 | Mixcloud | Shows, playlists and user pages |

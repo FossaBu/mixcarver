@@ -151,8 +151,29 @@ abstract class Ui {
     }
 
     static JMenuItem menu(String s, Runnable r) { JMenuItem m = new JMenuItem(s); m.addActionListener(e -> r.run()); return m; }
-    static JTextField field() {
-        JTextField f = new JTextField();
+    /** A field that says what it is for while it is empty, in the longest wording that fits. */
+    static JTextField field(String... hints) {
+        JTextField f = new JTextField() {
+            @Override protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                if (!getText().isEmpty()) return;
+                Graphics2D g2 = (Graphics2D) g.create();
+                Object text = Toolkit.getDefaultToolkit().getDesktopProperty("awt.font.desktophints");
+                if (text instanceof java.util.Map<?, ?> m) g2.addRenderingHints(m); else g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g2.setFont(getFont()); g2.setColor(MUTED);
+                FontMetrics m = g2.getFontMetrics();
+                Insets in = getInsets();
+                String s = hints[hints.length - 1];
+                for (String h : hints) if (m.stringWidth(h) <= getWidth() - in.left - in.right) { s = h; break; }
+                g2.drawString(s, in.left + 2, (getHeight() - m.getHeight()) / 2 + m.getAscent());
+                g2.dispose();
+            }
+        };
+        f.getAccessibleContext().setAccessibleName(hints[0]);
+        return dress(f);
+    }
+    static JTextField field() { return dress(new JTextField()); }
+    private static JTextField dress(JTextField f) {
         f.setFont(font(Font.PLAIN, 13));
         f.setBorder(new CompoundBorder(new LineBorder(LINE), new EmptyBorder(5, 8, 5, 8)));
         return f;

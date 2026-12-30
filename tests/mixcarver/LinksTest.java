@@ -27,7 +27,7 @@ public final class LinksTest {
     public static void main(String[] a) throws Exception {
         if (System.getProperty("mixcarver.settings") == null) throw new IllegalStateException("use test settings");
         UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-        ui(() -> { app = new App(); app.start(null); });
+        ui(() -> { app = new App(); app.start(java.util.List.of()); });
         for (int i = 1; i < a.length; i++) {
             String l = a[i];
             ui(() -> { app.link.setText(l); app.addLink(); });

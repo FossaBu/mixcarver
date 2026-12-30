@@ -57,6 +57,10 @@ public final class App extends Ui implements StemsBar.Host {
     StemsBar stems;
 
     JTextField outDir;
+    JComboBox<Find> findBox;
+    JButton sitesBtn;
+    JList<Found> foundList;
+    JButton openBtn;
     JCheckBox splitBox, fullBox, skipBox, squareBox;
     JComboBox<OnClose> closeBox;
     JLabel savedLabel;
@@ -75,6 +79,13 @@ public final class App extends Ui implements StemsBar.Host {
     private Phones phones;
 
     /** What happens to the work on the list when the app is closed. */
+    enum Find {
+        SONGS("Songs"), LISTS("Playlists");
+        final String label;
+        Find(String l) { label = l; }
+        @Override public String toString() { return label; }
+    }
+
     enum OnClose {
         ASK("Ask"), KEEP("Keep my work"), CLEAR("Clear my work");
         final String label;
@@ -339,14 +350,21 @@ public final class App extends Ui implements StemsBar.Host {
     }
 
     JComponent sourcePanel() {
-        link = field();
-        link.setToolTipText("<html>Paste a link, or type words to search YouTube, then press Enter.<br>Works with YouTube, SoundCloud, Bandcamp, Mixcloud, the Internet Archive, Audius and HearThis.at.<br>Links from other sites may work too.</html>");
+        link = field("Paste a link, or search", "Link or search");
+        link.setToolTipText("<html>Paste a link, or type words to search, then press Enter.<br>Links work from YouTube, SoundCloud, Bandcamp, Mixcloud, the Internet Archive, Audius and HearThis.at.<br>Links from other sites may work too.</html>");
         link.addActionListener(e -> addLink());
         JPanel paste = new JPanel(new BorderLayout(6, 0)), top = new JPanel(new BorderLayout(0, 8));
         paste.setOpaque(false); top.setOpaque(false);
         paste.add(link, BorderLayout.CENTER);
-        paste.add(small("Add link", e -> addLink()), BorderLayout.EAST);
+        paste.add(small("Add", e -> addLink()), BorderLayout.EAST);
         top.add(paste, BorderLayout.NORTH);
+        findBox = combo(Find.values(), "find", 90);
+        findBox.setToolTipText("What to look for when you type words instead of a link");
+        findBox.addActionListener(e -> { prefs.put("find", ((Find) findBox.getSelectedItem()).name()); sitesBtn.setText(sitesLabel()); });
+        sitesBtn = small("", e -> chooseSites());
+        sitesBtn.setText(sitesLabel());
+        sitesBtn.setToolTipText("Choose the sites to search");
+        top.add(row(muted("Find"), findBox, muted("on"), sitesBtn, Box.createHorizontalGlue()), BorderLayout.CENTER);
         top.add(row(small("Add files…", e -> addFiles()), small("Add folder…", e -> addFolder()), Box.createHorizontalGlue()), BorderLayout.SOUTH);
 
         sourceList = new JList<>(sources);
@@ -414,12 +432,21 @@ public final class App extends Ui implements StemsBar.Host {
         help.add(top, BorderLayout.NORTH);
         itemCards = new JPanel(new CardLayout());
         itemCards.setOpaque(false);
-        itemCards.add(scroll(items), "songs"); itemCards.add(help, "help");
+        foundList = new JList<>();
+        foundList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        foundList.setFixedCellWidth(100);
+        foundList.setCellRenderer(new FoundRenderer());
+        foundList.addMouseListener(new MouseAdapter() { @Override public void mouseClicked(MouseEvent e) { if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) openFound(); } });
+        foundList.getInputMap().put(KeyStroke.getKeyStroke("ENTER"), "open");
+        foundList.getActionMap().put("open", new AbstractAction() { public void actionPerformed(ActionEvent e) { openFound(); } });
+        openBtn = small("Open playlist", e -> openFound());
+        openBtn.setVisible(false);
+        itemCards.add(scroll(items), "songs"); itemCards.add(help, "help"); itemCards.add(scroll(foundList), "found");
         whyBtn = small("Why?", e -> JOptionPane.showMessageDialog(frame, explain(current.note), "Why only one song?", JOptionPane.INFORMATION_MESSAGE));
         whyBtn.setVisible(false);
         JPanel foot = new JPanel(new BorderLayout(8, 0));
         foot.setOpaque(false);
-        foot.add(itemStatus, BorderLayout.CENTER); foot.add(row(whyBtn, allSongsBtn), BorderLayout.EAST);
+        foot.add(itemStatus, BorderLayout.CENTER); foot.add(row(whyBtn, allSongsBtn, openBtn), BorderLayout.EAST);
         return card("2", "Songs", "Tick to save, click to cut or split", tools, itemCards, foot);
     }
 
@@ -612,12 +639,38 @@ public final class App extends Ui implements StemsBar.Host {
 
     // =========================================================================== links
 
+    private boolean findLists() { return findBox.getSelectedItem() == Find.LISTS; }
+    private String sitesLabel() { return Search.label(findLists(), prefs.get("searchOff", "")) + " ▾"; }
+
+    /** The menu opens again after each click, because several sites are often switched in a row. */
+    void chooseSites() {
+        JPopupMenu m = new Theme.Menu();
+        boolean lists = findLists();
+        String off = prefs.get("searchOff", "");
+        for (Search.In in : Search.all(lists)) {
+            JCheckBoxMenuItem i = new JCheckBoxMenuItem(in.label, Search.on(lists, off).contains(in));
+            i.addActionListener(e -> { prefs.put("searchOff", Search.flip(in, lists, off)); sitesBtn.setText(sitesLabel()); chooseSites(); });
+            m.add(i);
+        }
+        m.show(sitesBtn, 0, sitesBtn.getHeight());
+    }
+
     void addLink() {
         String text = link.getText().trim();
         if (text.isEmpty()) return;
-        Source s = YouTube.source(text);
+        Source s = YouTube.source(text, findLists(), Search.on(findLists(), prefs.get("searchOff", "")));
         if (s == null) { sourceStatus.setText("That isn't a link the app can read."); return; }
         link.setText("");
+        add(s);
+    }
+
+    /** Opens the chosen result of a search for playlists, as if its link had been pasted. */
+    void openFound() {
+        Found f = foundList.getSelectedValue();
+        if (f != null) add(YouTube.source(f.url()));
+    }
+
+    private void add(Source s) {
         for (int i = 0; i < sources.size(); i++) if (sources.get(i).url.equals(s.url) && Objects.equals(sources.get(i).wantedId, s.wantedId)) sources.remove(i--);
         int top = sources.contains(files) ? 1 : 0;
         sources.add(top, s);
@@ -709,7 +762,7 @@ public final class App extends Ui implements StemsBar.Host {
     /** What to do first, while nothing is chosen. */
     void welcome() {
         itemStatus.setText(" ");
-        help("<html><body style='width:230px'><b>Start here</b><br><br>Paste a link to a playlist, album or song at the top left and press Enter.<br><br>Or add music you already have: press Add files, or drop files and folders anywhere on this window.</body></html>", false);
+        help("<html><body style='width:230px'><b>Start here</b><br><br>Paste a link to a playlist, album or song at the top left, or type words to search several music sites, and press Enter.<br><br>Or add music you already have: press Add files, or drop files and folders anywhere on this window.</body></html>", false);
     }
 
     /** On a new computer no link can be read until the helper programs are there. Says so where the songs would be. */
@@ -730,7 +783,7 @@ public final class App extends Ui implements StemsBar.Host {
 
     void showSource(Source s) {
         ((CardLayout) itemCards.getLayout()).show(itemCards, "songs");
-        whyBtn.setVisible(false);
+        whyBtn.setVisible(false); openBtn.setVisible(false);
         if (s != current) pictures.forget();
         current = s;
         boolean local = s == files;
@@ -760,17 +813,17 @@ public final class App extends Ui implements StemsBar.Host {
             SwingUtilities.invokeLater(() -> {
                 s.loading = false;
                 sourceList.repaint();
-                if (s.error != null) { s.title = s.error.title + (s.search ? ": " + s.title.replaceFirst("^(Nothing found: )?Search: ", "") : s.wantedId != null ? " (" + s.wantedId + ")" : s.site().youtube() || s.error.title.contains(s.site().name()) ? "" : " (" + s.site().name() + ")"); log("Couldn't load " + s.url + ": " + s.error.why); }
+                if (s.error != null) { s.title = s.error.title + (s.search ? ": " + s.title.replaceFirst("^(Nothing found: )?(Search|Playlists): ", "") : s.wantedId != null ? " (" + s.wantedId + ")" : s.site().youtube() || s.error.title.contains(s.site().name()) ? "" : " (" + s.site().name() + ")"); log("Couldn't load " + s.url + ": " + s.error.why); }
                 saveRecent();
                 if (current == s) { if (s.error == null) { itemModel.set(s.items); ready(s); } else trouble(s); }
-                if (s.error == null) { log("Found " + s.items.size() + (s.items.size() == 1 ? " song" : " songs") + " in " + (System.nanoTime() - began) / 1_000_000_000L + " s."); names(s); }
+                if (s.error == null) { int n = s.lists() ? s.found.size() : s.items.size(); log("Found " + n + (s.lists() ? " playlist" : " song") + (n == 1 ? "" : "s") + " in " + (System.nanoTime() - began) / 1_000_000_000L + " s."); names(s); }
             });
         });
     }
 
     /** Fills in the names a site left out of its list, while the list stays open. */
     void names(Source s) {
-        if (s.site().youtube() || s.items.stream().allMatch(i -> i.detailed)) return;
+        if (s.search || s.site().youtube() || s.items.stream().allMatch(i -> i.detailed)) return;
         namer.submit(() -> {
             try {
                 YouTube.names(s, it -> SwingUtilities.invokeLater(() -> {
@@ -792,9 +845,19 @@ public final class App extends Ui implements StemsBar.Host {
             return;
         }
         if (!s.site().tested()) sourceStatus.setToolTipText(s.site().name() + " hasn't been tested with this app, so some things may be missing.");
+        if (s.lists()) {
+            sourceStatus.setText("Right-click a link for options.");
+            itemStatus.setText("Double-click one to open it." + (s.missed == null ? "" : " " + s.missed));
+            foundList.setListData(s.found.toArray(new Found[0]));
+            foundList.setSelectedIndex(0);
+            foundList.ensureIndexIsVisible(0);
+            openBtn.setVisible(true);
+            ((CardLayout) itemCards.getLayout()).show(itemCards, "found");
+            return;
+        }
         whyBtn.setVisible(s.note != null);
         sourceStatus.setText("Right-click a link for options.");
-        itemStatus.setText(s.note != null ? "Only the linked song was added, not the list." : s.search ? "Tick the ones you want." : s.items.size() > 1 && s.items.stream().anyMatch(i -> i.id.equals(s.wantedId))
+        itemStatus.setText(s.note != null ? "Only the linked song was added, not the list." : s.search ? "Tick the ones you want." + (s.missed == null ? "" : " " + s.missed) : s.items.size() > 1 && s.items.stream().anyMatch(i -> i.id.equals(s.wantedId))
                 ? ONE_TICKED : s.items.size() + (s.items.size() == 1 ? " song" : " songs") + (s.site().tested() ? "" : ". The app hasn't been tested with " + s.site().name() + "."));
         if (s.items.size() == 1 && s.items.get(0).preview) itemStatus.setText("Only a short preview is available. Tick it to save that anyway.");
         int r = 0;
@@ -810,7 +873,7 @@ public final class App extends Ui implements StemsBar.Host {
             String[] p = v.split("\n", 3);
             if (p.length < 3) continue;
             Source s = new Source(p[0], p[2]);
-            s.search = p[0].startsWith("ytsearch");
+            s.search = Search.of(p[0]) != null;
             s.playlist = p[0].contains("list=");
             s.wantedId = p[1].isEmpty() ? null : p[1];
             sources.addElement(s);
@@ -1140,7 +1203,7 @@ public final class App extends Ui implements StemsBar.Host {
         formatBox.setToolTipText(linkOptions ? "<html>MP3 is made from the best audio the site offers.<br>M4A keeps AAC audio untouched where the site has it, and converts it otherwise.</html>"
                 : "\"Same as the file\" copies the audio untouched. Uncompressed files (WAV, AIFF) become FLAC, which sounds identical");
         squareBox.setSelected(prefs.getBoolean(linkOptions ? "linkSquare" : "square", linkOptions));
-    }
+        outDir.setToolTipText(linkOptions ? "Each playlist gets its own folder in here. Single songs and songs from a search go into a folder called Singles." : "Files are saved straight into this folder. A mix that is cut gets its own folder in it.");    }
 
     void setBusy(boolean b) { busy = b; if (b) cancel = false; cancelBtn.setEnabled(b); listenBtn.setEnabled(!b && item != null && item.detailed); updateButtons(); updateEngine(); stems.refresh(); }
 
@@ -1324,6 +1387,7 @@ public final class App extends Ui implements StemsBar.Host {
             if (rows.size() > 1 && i.file == null) x.add(String.valueOf(i.index));
             if (i.locked) x.add("Can't be saved");
             if (i.preview) x.add("Preview only");
+            if (current != null && current.mixed()) x.add(i.site().name());
             if (!i.artist.isBlank()) x.add(i.artist);
             if (cutting(i)) x.add(i.marks().size() + " tracks");
             if (n > 0) x.add(cutting(i) ? n + " into stems" : "stems");
@@ -1398,6 +1462,19 @@ public final class App extends Ui implements StemsBar.Host {
             refresh();
         }
     }
+    static final class FoundRenderer extends DefaultListCellRenderer {
+        @Override public Component getListCellRendererComponent(JList<?> l, Object v, int i, boolean sel, boolean foc) {
+            Found f = (Found) v;
+            JPanel p = new JPanel(new BorderLayout());
+            p.setBorder(new CompoundBorder(new MatteBorder(0, sel ? 4 : 0, 0, 0, ACCENT), new EmptyBorder(7, sel ? 8 : 12, 7, 8)));
+            p.setBackground(sel ? SELECT : i % 2 == 0 ? CARD : STRIPE);
+            JLabel n = label(f.title()), sub = muted(f.about());
+            n.setFont(font(sel ? Font.BOLD : Font.PLAIN, 13)); sub.setFont(font(Font.PLAIN, 11));
+            p.add(n, BorderLayout.CENTER); p.add(sub, BorderLayout.SOUTH);
+            p.setToolTipText(f.title());
+            return p;
+        }
+    }
     static final class SourceRenderer extends DefaultListCellRenderer {
         @Override public Component getListCellRendererComponent(JList<?> l, Object v, int i, boolean sel, boolean foc) {
             Source s = (Source) v;
@@ -1410,7 +1487,7 @@ public final class App extends Ui implements StemsBar.Host {
             String kind = s.local ? "" : s.search ? "Search" : s.album ? "Album" : s.playlist && s.note == null ? "Playlist" : "Single";
             Site site = s.local ? null : s.site();
             if (!s.local && !site.youtube()) kind = site.name() + (s.items == null ? "" : s.album ? " album" : s.playlist ? " playlist" : " song");
-            JLabel sub = muted(s.local ? s.items.size() + (s.items.size() == 1 ? " file" : " files") : s.loading ? "Loading…" : s.error != null ? "Couldn't load. Select to see why" : waiting ? "Needs the engine" : s.items == null ? kind : kind + " · " + s.items.size());
+            JLabel sub = muted(s.local ? s.items.size() + (s.items.size() == 1 ? " file" : " files") : s.loading ? "Loading…" : s.error != null ? "Couldn't load. Select to see why" : waiting ? "Needs the engine" : s.items == null ? kind : kind + " · " + (s.lists() ? s.found.size() : s.items.size()));
             sub.setFont(font(Font.PLAIN, 11));
             p.add(n, BorderLayout.CENTER); p.add(sub, BorderLayout.SOUTH);
             p.setToolTipText(s.title);

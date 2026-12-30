@@ -36,7 +36,7 @@ final class Cutter extends JDialog {
     final JComboBox<String> speedBox = new JComboBox<>(Arrays.stream(SPEEDS).mapToObj(s -> Timestamps.plain(s) + "×").toArray(String[]::new));
     final JLabel zoomed = Ui.muted("");
     private final JButton in = Ui.small("+", e -> zoom(-1)), out = Ui.small("−", e -> zoom(1));
-    private int zoom = Math.max(0, Math.min(ZOOM.length - 1, Theme.prefs().getInt("zoom", 5)));
+    private int zoom = 3; // 20 seconds for every song, whatever the last one was looked at with
     final Item item;
     private final Path file;
     private final String ffmpeg;
@@ -265,7 +265,7 @@ final class Cutter extends JDialog {
         zoom = Math.max(0, Math.min(ZOOM.length - 1, zoom + by));
         while (by != 0 && zoom > 0 && length > 0 && ZOOM[zoom - 1] >= length) zoom--; // no steps that would change nothing
         double at = x < 0 ? line() : close.second(x), part = x < 0 ? 0.5 : x / (double) Math.max(1, close.getWidth());
-        if (by != 0) { Theme.prefs().putInt("zoom", zoom); close.left = at - close.span() * part; close.keepIn(); }
+        if (by != 0) { close.left = at - close.span() * part; close.keepIn(); }
         zoomed.setText(ZOOM[zoom] < 60 ? Timestamps.plain(ZOOM[zoom]) + " s" : Timestamps.plain(ZOOM[zoom] / 60) + " min");
         in.setEnabled(zoom > 0); out.setEnabled(zoom < ZOOM.length - 1 && ZOOM[zoom] < length);
         repaint();
