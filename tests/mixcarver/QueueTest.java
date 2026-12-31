@@ -216,7 +216,9 @@ public final class QueueTest {
         int kills = 0;
         while (kills < 12) {
             Process pr = new ProcessBuilder(ProcessHandle.current().info().command().orElse("java"), "-Dstdout.encoding=UTF-8", "-Dmixcarver.home=" + Tools.HOME, "-cp", System.getProperty("java.class.path"), "mixcarver.QueueTest", dir.toString(), "crash").redirectErrorStream(true).start();
-            boolean end = pr.waitFor(700 + 230L * kills, java.util.concurrent.TimeUnit.MILLISECONDS);
+            var said = pr.inputReader(); String heard; // counted from when its queue is open, however slow the computer is
+            while ((heard = said.readLine()) != null && !heard.equals("GOING")) { }
+            boolean end = pr.waitFor(150 + 120L * kills, java.util.concurrent.TimeUnit.MILLISECONDS);
             if (end) break;
             pr.destroyForcibly().waitFor(); kills++;
         }
@@ -240,6 +242,7 @@ public final class QueueTest {
             for (int i = 0; i < 30; i++) { Item x = file(music.resolve("one.mp3")); x.artist = "Crash"; x.title = "C" + i; x.stems.on = true; x.stems.recipe = recipe(); x.edited = true; l.add(x); }
             add(q, files(l), l, options(), List.of());
         }
+        System.out.println("GOING"); System.out.flush();
         new QueueRun(q, new Fake()).run();
         System.exit(0);
     }

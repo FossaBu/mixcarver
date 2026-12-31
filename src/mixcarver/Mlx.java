@@ -58,21 +58,12 @@ final class Mlx {
             Tools.run(List.of(uv, "pip", "install", "--python", python, "--target", site().toString(), "--only-binary", ":all:", "demucs-mlx==" + VERSION), Stems.env(), l -> { }, l -> { }, cancel);
             Tools.run(List.of(uv, "cache", "clean"), Stems.env(), l -> { }, l -> { }, cancel);
             status.accept("Getting its model and measuring the speed…");
-            run(List.of(Stems.python().toString(), "-c", WARM), () -> { }, l -> { }, l -> { }, cancel);
-            Stems.Speed s = measure("", cancel);
+            Stems.Speed first = measure("", cancel), s = measure("", cancel); // the first one after installing is slower to start than all later ones, by up to 2 minutes on a slow Mac
+            if (first.start() < s.start()) s = first;
             Files.writeString(ready(), "demucs-mlx " + VERSION + "\n");
             Stems.keep(s);
         } catch (IOException | InterruptedException e) { Files.deleteIfExists(ready()); Exporter.deleteTree(site()); throw e; }
     }
-
-    /** Gets the model and splits a minute, not timed: the first round of this size after installing does work that later ones don't, which took 2 minutes on a slow Mac. */
-    private static final String WARM = """
-            import os
-            import numpy as np
-            from demucs_mlx.api import Separator
-            s = Separator('htdemucs', batch_size=os.environ['MIXCARVER_BATCH'])
-            s.separate_tensor((np.random.default_rng(1).standard_normal((2, 44100 * 60)) * 0.1).astype('float32'))
-            """;
 
     /** Times a minute of noise, after one round to warm up. */
     static Stems.Speed measure(String name, BooleanSupplier cancel) throws IOException, InterruptedException {
