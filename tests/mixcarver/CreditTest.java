@@ -19,6 +19,33 @@ public final class CreditTest {
         return Exporter.export(Source.files(), it, null, o, new HashSet<>(), x -> { }, (a, b) -> { }, () -> false).stream().map(Exporter.Saved::file).toList();
     }
 
+    /** When a piece can't be cut: what ffmpeg says about each step, whether it always happens, and which other ways work. */
+    static void explain(Path f, Path dir) throws Exception {
+        String ff = Tools.need("ffmpeg").toString(), in = f.toString(), out = dir.resolve("x." + Media.ext(f)).toString();
+        Path meta = Files.writeString(dir.resolve("x.txt"), ";FFMETADATA1\ntitle=x\n");
+        for (String k : List.of("mka", "nut")) {
+            String m = dir.resolve("x." + k).toString();
+            say("to " + k, 1, ff, "-i", in, "-map", "0:a:0", "-c", "copy", m); System.out.println("      " + Files.size(Path.of(m)) + " bytes");
+            say(k + " whole", 5, ff, "-i", m, "-c", "copy", out);
+            say(k + " start", 5, ff, "-t", "1.5", "-i", m, "-c", "copy", out);
+            say(k + " end", 5, ff, "-ss", "1.5", "-i", m, "-c", "copy", out);
+            say(k + " end with tags", 5, ff, "-ss", "1.5", "-i", m, "-f", "ffmetadata", "-i", meta.toString(), "-map", "0:a:0", "-map_metadata", "1", "-c", "copy", out);
+            say(k + " end, read through", 5, ff, "-i", m, "-ss", "1.5", "-c", "copy", out);
+        }
+        say("tags alone", 5, ff, "-f", "ffmetadata", "-i", meta.toString(), "-i", in, "-map", "1:a:0", "-c", "copy", out);
+        say("straight from the file", 5, ff, "-ss", "1.5", "-i", in, "-c", "copy", out);
+    }
+
+    static void say(String what, int times, String ff, String... a) throws Exception {
+        int bad = 0; List<String> heard = new ArrayList<>();
+        for (int i = 0; i < times; i++) {
+            List<String> c = new ArrayList<>(List.of(ff, "-hide_banner", "-loglevel", "verbose", "-nostdin", "-y")); c.addAll(List.of(a));
+            Process p = new ProcessBuilder(c).redirectErrorStream(true).start(); String s = new String(p.getInputStream().readAllBytes());
+            if (p.waitFor() != 0 && bad++ == 0) heard = s.lines().toList();
+        }
+        System.out.println("  why " + what + ": " + (times - bad) + " of " + times + " worked"); heard.forEach(l -> System.out.println("      " + l));
+    }
+
     public static void main(String[] a) throws Exception {
         Path dir = Files.createDirectories(Path.of(a[0]));
         Credit.list = true;
@@ -31,7 +58,8 @@ public final class CreditTest {
             check(ext + " a loop says where it is from", two.tags.getOrDefault("comment", "").equals("From \"Some Band - Song (Drums)\", 0:04.25 to 0:08.50." + tail), two.tags);
             check(ext + " and its licence", FREE.equals(two.tags.getOrDefault("license", two.tags.get("copyright"))), two.tags);
             check(ext + " its own name stays", two.title.equals("Loop 2") && two.artist.equals("Me"), two.title);
-            List<Path> again = cut(loops.get(1), dir.resolve(ext).resolve("again"), Exporter.Format.SAME, 0, 1.5);
+            List<Path> again;
+            try { again = cut(loops.get(1), dir.resolve(ext).resolve("again"), Exporter.Format.SAME, 0, 1.5); } catch (java.io.IOException e) { explain(loops.get(1), dir.resolve(ext)); throw e; }
             Item piece = FileTest.read(again.get(1));
             check(ext + " a piece of a loop names the song and the time in it", piece.tags.getOrDefault("comment", "").matches("\\QFrom \"Some Band - Song (Drums)\", 0:05.75 to 0:08.\\E(4|5|6)\\d\\Q." + tail + "\\E"), piece.tags);
             String list = Files.readString(loops.get(0).resolveSibling("Sources.txt"));
