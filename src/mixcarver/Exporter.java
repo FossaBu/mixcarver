@@ -14,11 +14,12 @@ import java.util.List;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 import java.util.function.*;
+import java.util.regex.*;
 
 /** Turns one song into tagged files: whole, or a mix cut into tracks. It comes from a link or from a file on this PC, which is never changed. */
 final class Exporter {
     enum Format {
-        SAME("Same as the file (no quality loss)"), MP3_320("MP3 320 kbps"), MP3_V0("MP3 V0 (smaller)"), FLAC("FLAC (lossless)");
+        SAME("Same as the file (no quality loss)"), MP3_320("MP3 320 kbps"), MP3_V0("MP3 V0 (smaller)"), FLAC("FLAC (lossless)"), WAV("WAV 24-bit (for samplers)");
         final String label;
         Format(String l) { label = l; }
         @Override public String toString() { return label; }
@@ -27,6 +28,7 @@ final class Exporter {
         /** Uncompressed files become FLAC, which sounds identical and can hold tags. source is null for a link. */
         String ext(Path source) {
             if (this == FLAC) return "flac";
+            if (this == WAV) return "wav";
             if (this != SAME) return "mp3";
             if (source == null) return "m4a"; // a link: most sites offer it, and it can hold tags and a cover
             return switch (Media.ext(source)) { case "mp3" -> "mp3"; case "m4a", "aac" -> "m4a"; case "ogg" -> "ogg"; case "opus" -> "opus"; default -> "flac"; };
@@ -37,6 +39,7 @@ final class Exporter {
                 case MP3_320 -> List.of("-c:a", "libmp3lame", "-b:a", "320k");
                 case MP3_V0 -> List.of("-c:a", "libmp3lame", "-q:a", "0");
                 case FLAC -> List.of("-c:a", "flac");
+                case WAV -> List.of("-c:a", "pcm_s24le");
                 case SAME -> ext.equals("flac") ? List.of("-c:a", "flac") : ext.equals("m4a") && !Set.of("m4a", "aac").contains(Media.ext(source)) ? List.of("-c:a", "aac", "-b:a", "256k") : List.of("-c:a", "copy");
             };
         }
@@ -50,6 +53,8 @@ final class Exporter {
         boolean split = true, full = false, skip = true;
         String pattern = "{nn} - {artist} - {title}";
         double shift = 0;
+        String pack; // name of a sample pack: everything goes into one folder with short names and a list of sources
+        boolean sort;    // inside the pack: a folder per sound, and in there loops apart from single hits
         int written; // counts the files really written
         Path last;   // the folder of the latest file or mix
     }
@@ -66,9 +71,9 @@ final class Exporter {
         List<Mark> kept = new ArrayList<>();
         for (Mark m : ms) {
             double s = Math.max(0, m.start + shift);
-            if (starts.isEmpty() && s <= 5) s = 0; // the first track takes in any few seconds before it
+            if (starts.isEmpty() && s <= 5 && it.duration >= Model.LONG) s = 0; // the first track takes in any few seconds before it
             if (!starts.isEmpty() && s <= starts.get(starts.size() - 1)) s = starts.get(starts.size() - 1) + 1;
-            if (it.duration > 0 && s >= it.duration - 1) break;
+            if (it.duration > 0 && s >= it.duration - (it.duration >= Model.LONG ? 1 : 0.04)) break;
             starts.add(s); kept.add(m);
         }
         List<Seg> out = new ArrayList<>();
@@ -89,10 +94,25 @@ final class Exporter {
 
     /** How many files this will give, counting an intro and the uncut mix. */
     static int count(Item it, Options o) {
-        return !o.split || !it.cut() ? 1 : (int) segments(it, o.shift).stream().filter(Seg::on).count() + (o.full ? 1 : 0);
+        return !o.split || !it.cut() ? 1 : (int) segments(it, o.shift).stream().filter(s -> s.on() && (o.pack == null || s.mark() != null)).count() + (o.full && o.pack == null ? 1 : 0);
     }
 
-    static Path folder(Options o, Source s) { return s.local ? o.outDir : o.outDir.resolve(s.playlist ? safe(s.title, 90) : "Singles"); }
+    /** The tempo of a piece that is this many bars of 4 beats long, such as 92 or 92.5. */
+    static String bpm(int bars, double length) {
+        double v = Math.round(bars * 2400 / length) / 10.0;
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
+    }
+    private static String tempo(Seg s, double total) { return bpm(s.mark().bars, (s.end() != null ? s.end() : total) - s.start()); }
+
+    /** Puts the tempo in a name: where {bpm} and {bars} are, or else at the end. */
+    private static String timed(String name, Seg s, double total) {
+        int n = s.mark() == null ? 0 : s.mark().bars;
+        if (n == 0 || total <= 0 && s.end() == null) return name.replaceAll("[\\s.\\-]*\\{(bpm|bars)}", "");
+        String t = tempo(s, total);
+        return name.contains("{bpm}") || name.contains("{bars}") ? name.replace("{bpm}", t).replace("{bars}", String.valueOf(n)) : name + " " + t + " BPM " + n + (n == 1 ? " bar" : " bars");
+    }
+
+    static Path folder(Options o, Source s) { return o.pack != null ? o.outDir.resolve(safe(o.pack, 80)) : s.local ? o.outDir : o.outDir.resolve(s.playlist ? safe(s.title, 90) : "Singles"); }
 
     /**
      * Writes one item's results, after downloading it if it is behind a link. used holds the names taken in this run (and every original, so none is ever overwritten).
@@ -106,7 +126,7 @@ final class Exporter {
             if (ahead != null) ahead.await(it);
             YouTube.ensureDetails(it, cancel);
         } else if (!Files.isRegularFile(it.file)) throw new IOException("The file is no longer there.");
-        Map<String, String> tags = link ? Map.of("comment", it.link()) : it.tags;
+        Map<String, String> tags = !link ? it.tags : it.license.isBlank() ? Map.of("comment", it.link()) : Map.of("comment", it.link(), "license", it.license);
         String type = o.format.ext(it.file), ext = "." + type;
         boolean cut = o.split && it.cut();
         it.moveStems(cut);
@@ -114,19 +134,29 @@ final class Exporter {
         List<Job> jobs = new ArrayList<>();
         Path dir = folder(o, src);
         String mix = it.mix();
+        boolean pack = o.pack != null;
 
         if (cut) {
-            dir = dir.resolve(safe(mix, 90));
+            if (!pack) dir = dir.resolve(safe(mix, 90));
             int last = segs.isEmpty() ? 0 : segs.get(segs.size() - 1).number(), digits = Math.max(2, String.valueOf(last).length());
-            if (o.full) jobs.add(new Job(unique(dir.resolve(safe(mix, 120) + ext), used), 0, null, meta(mix, it.by(), mix, it.by(), it.year, "", tags, true, segs, it.duration), true, null));
-            Path td = o.full ? dir.resolve("Tracks") : dir;
+            if (o.full && !pack) jobs.add(new Job(unique(dir.resolve(safe(mix, 120) + ext), used), 0, null, meta(mix, it.by(), mix, it.by(), it.year, "", tags, true, segs, it.duration), true, null));
+            Path td = o.full && !pack ? dir.resolve("Tracks") : dir;
             for (Seg s : segs) {
-                if (!s.on()) continue;
-                String name = name(o.pattern, String.format("%0" + digits + "d", s.number()), s.artist(), s.title(), mix);
-                jobs.add(new Job(unique(td.resolve(name + ext), used), s.start(), s.end(),
-                        meta(s.title(), s.artist(), mix, it.by(), it.year, s.number() + "/" + last, tags, link, List.of(), 0), false, s.mark()));
+                if (!s.on() || pack && s.mark() == null) continue;
+                String nn = String.format("%0" + digits + "d", s.number()), name = timed(name(o.pattern, nn, s.artist(), s.title(), mix), s, it.duration);
+                if (pack) name = timed(safe(s.title().matches("Track( \\d+)?") ? safe(it.title, 50) + " " + nn : s.title(), 60), s, it.duration); // a sampler has a small screen
+                Map<String, String> about = new LinkedHashMap<>(tags);
+                if (!link) { // a piece of a file says what it is from, because its own name may be a new one
+                    about.keySet().retainAll(Set.of("genre", "license", "copyright"));
+                    about.put("comment", Credit.of(tags, it.artist, it.title, s.start(), s.end() != null ? s.end() : it.duration).comment());
+                }
+                if (s.mark() != null && s.mark().bars > 0) about.put(type.equals("mp3") ? "TBPM" : "BPM", tempo(s, it.duration));
+                jobs.add(new Job(pack ? free(dir, sorted(o, dir, it, tags, s.mark().bars > 0 ? "Loops" : "One-shots"), name, ext, origin(it, tags, s.start(), s.end()), used) : unique(td.resolve(name + ext), used), s.start(), s.end(),
+                        meta(s.title(), s.artist(), pack ? o.pack : mix, pack ? "" : it.by(), it.year, pack ? "" : s.number() + "/" + last, about, true, List.of(), 0), false, s.mark()));
             }
             if (jobs.stream().allMatch(Job::full)) throw new IOException("Every track in this mix is unticked.");
+        } else if (pack) {
+            jobs.add(new Job(free(dir, sorted(o, dir, it, tags, whole(it, tags)), safe(it.title, 60), ext, origin(it, tags, 0, null), used), 0, null, meta(it.title, it.artist, o.pack, "", it.year, "", tags, true, List.of(), 0), false, null));
         } else if (link) {
             int width = src.items == null ? 2 : Math.max(2, String.valueOf(src.items.size()).length());
             String nn = src.playlist ? String.format("%0" + width + "d", it.index) : "", album = !it.album.isBlank() ? it.album : src.album ? src.title : "";
@@ -148,17 +178,18 @@ final class Exporter {
             try {
                 Path audio = !link ? it.file : it.heard(o.format == Format.SAME) ? it.audio : YouTube.download(it, tmp, o.format == Format.SAME, status, cancel);
                 status.accept(cut ? "Cutting into tracks…" : "Writing file…", -1.0);
-                Map<Job, Path> covers = type.equals("ogg") || type.equals("opus") ? Map.of() : covers(it, todo, o, tmp, status, cancel);
+                Map<Job, Path> covers = Set.of("ogg", "opus", "wav").contains(type) ? Map.of() : covers(it, todo, o, tmp, status, cancel);
                 write(todo, audio, covers, o.format, type, it.onlyLook, tmp, status, cancel);
                 o.written += todo.size();
-                Library.saved(link ? it.link() : it.tags.getOrDefault("comment", "").matches("https?://\\S+") ? it.tags.get("comment") : null,
+                Library.saved(link ? it.link() : Credit.link(it.tags.get("comment")),
                         todo.stream().map(j -> new Object[]{j.out, j.mark != null ? j.mark.title : cut && !j.full ? "Intro" : it.title, j.mark != null && !j.mark.artist.isBlank() ? j.mark.artist : it.artist, cut && !j.full ? j.start : null, cut && !j.full ? j.end : null}).toList());
                 log.accept("  Saved " + (todo.size() == 1 ? todo.get(0).out.getFileName() : todo.size() + " files")
                         + (todo.size() < jobs.size() ? " (" + (jobs.size() - todo.size()) + " already there)" : ""));
             } finally { deleteTree(tmp); }
         }
+        if (Credit.list || pack) sources(it, jobs, tags, pack ? dir : null);
         o.last = dir;
-        if (cut) {
+        if (cut && !pack) {
             if (o.full) {
                 String f = jobs.get(0).out.getFileName().toString();
                 Files.writeString(dir.resolve(f.substring(0, f.length() - ext.length()) + ".cue"), cue(f, it, segs), StandardCharsets.UTF_8);
@@ -168,6 +199,51 @@ final class Exporter {
             if (segs.stream().allMatch(Seg::on)) m3u(tracks.get(0).resolveSibling(safe(mix, 120) + ".m3u8"), tracks);
         }
         return jobs.stream().filter(j -> !j.full).map(j -> new Saved(j.out, j.mark)).toList();
+    }
+
+    private static Credit.Origin origin(Item it, Map<String, String> tags, double start, Double end) {
+        boolean part = start > 0 || end != null;
+        return Credit.of(tags, it.file == null ? it.channel : it.artist, it.file == null ? it.rawTitle : it.title, part ? start : 0, !part ? 0 : end != null ? end : it.duration);
+    }
+
+    private static final Pattern STEM = Pattern.compile(".*\\((" + String.join("|", Stems.NAMES) + ")\\)(?: \\(\\d+\\))?"), BARS = Pattern.compile(".* BPM \\d+ bars?(?: \\(\\d+\\))?");
+
+    /** Which stem a song is, by the name of its file or of what it was cut from, or "Mixed". */
+    static String sound(Item it, Map<String, String> tags) {
+        List<String> names = new ArrayList<>();
+        if (it.file != null) names.add(it.file.getFileName().toString().replaceFirst("\\.[^.]*$", ""));
+        names.add(it.title);
+        names.add(origin(it, tags, 0, null).from());
+        for (String n : names) { Matcher m = STEM.matcher(n); if (m.matches()) return m.group(1); }
+        return "Mixed";
+    }
+
+    /** A whole file can be a loop or a hit that was cut out earlier. Anything else, such as a whole stem, is neither. */
+    private static String whole(Item it, Map<String, String> tags) {
+        if (origin(it, tags, 0, null).end() <= 0) return "";
+        return BARS.matcher(it.file == null ? "" : it.file.getFileName().toString().replaceFirst("\\.[^.]*$", "")).matches() || tags.containsKey("bpm") || tags.containsKey("tbpm") ? "Loops" : "One-shots";
+    }
+
+    private static Path sorted(Options o, Path pack, Item it, Map<String, String> tags, String kind) { return o.sort ? pack.resolve(sound(it, tags)).resolve(kind) : pack; }
+
+    /** A name in a pack that no other sound has. The same piece of the same song gets the name it had before. */
+    private static Path free(Path pack, Path dir, String name, String ext, Credit.Origin o, Set<Path> used) {
+        for (int i = 1; ; i++) {
+            Path p = dir.resolve(name + (i == 1 ? "" : " (" + i + ")") + ext);
+            if (Files.exists(p) && !Credit.same(pack, p, o)) continue;
+            if (used.add(Paths.get(p.toString().toLowerCase(Locale.ROOT)))) return p;
+        }
+    }
+
+    /** Lists where these files came from, in each of their folders. Files that were already there are listed too. */
+    private static void sources(Item it, List<Job> jobs, Map<String, String> tags, Path pack) throws IOException {
+        Map<Path, Map<String, Credit.Origin>> all = new LinkedHashMap<>();
+        for (Job j : jobs) {
+            boolean part = j.start > 0 || j.end != null;
+            Credit.Origin o = origin(it, tags, j.start, j.end);
+            if (pack != null || part || o.link() != null) all.computeIfAbsent(pack != null ? pack : j.out.getParent(), k -> new LinkedHashMap<>()).put(Credit.name(pack != null ? pack : j.out.getParent(), j.out), o);
+        }
+        for (var e : all.entrySet()) Credit.write(e.getKey(), e.getValue(), null);
     }
 
     /** A finished file. mark is the track it was cut from, or null for a whole file or an intro. */
@@ -244,7 +320,7 @@ final class Exporter {
                 Path mf = tmp.resolve("meta" + i + ".txt"), part = tmp.resolve("out" + i + "." + ext);
                 fs.add(ex.submit(() -> {
                     if (stop.getAsBoolean()) throw new InterruptedException();
-                    Files.writeString(mf, Set.of("flac", "ogg", "opus").contains(ext) ? chapterTags(j.meta) : j.meta, StandardCharsets.UTF_8);
+                    Files.writeString(mf, Set.of("flac", "ogg", "opus").contains(ext) ? chapterTags(j.meta) : Credit.fit(j.meta, ext), StandardCharsets.UTF_8);
                     List<String> c = new ArrayList<>(List.of(ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y"));
                     List<String> range = new ArrayList<>();
                     if (j.start > 0) range.addAll(List.of("-ss", sec(j.start)));
@@ -413,7 +489,7 @@ final class Exporter {
         return s >= 3600 ? String.format("%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format("%d:%02d", s / 60, s % 60);
     }
 
-    private static String sec(double s) { return String.format(Locale.ROOT, "%.3f", s); }
+    private static String sec(double s) { return String.format(Locale.ROOT, "%.6f", s); }
     static String q(String s) { return s == null ? "" : s.replace('"', '\''); }
 
     static void deleteTree(Path dir) {

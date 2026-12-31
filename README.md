@@ -37,6 +37,11 @@ Get the vocals, drums, bass and the rest as separate files. Each song can have i
 
 ![Choosing which parts of a song to keep, with vocals, drums, bass and other each as its own file](docs/stems.png)
 
+### Make loops and sample packs
+Cut loops and single hits out of a song or a stem, exactly on the beat. Put the tempo in the file name, and collect them in one folder with a list of where each sound came from.
+
+![Listen and cut with a drum stem cut into loops: snap the line to a hit, repeat a loop, and set how many bars it is](docs/samples.png)
+
 ### Give each track its own cover
 Use your own picture, search Deezer, or keep the original.
 
@@ -52,7 +57,7 @@ If a link won't load, select it to see the reason and what to try next.
 
 ![A link that failed, with the reason and what to do next](docs/links.png)
 
-<sub>Music and covers shown: songs from *Ashes* and *The Shade From Our Trees* by [Josh Woodward](https://www.joshwoodward.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). For these pictures, six of the songs were joined into one mix and "Let It In" was split into stems. The comments shown are made up. Josh Woodward isn't connected with this app.</sub>
+<sub>Music and covers shown: songs from *Ashes* and *The Shade From Our Trees* by [Josh Woodward](https://www.joshwoodward.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). For these pictures, six of the songs were joined into one mix and "Let It In" and "Shade" were split into stems. The comments shown are made up. Josh Woodward isn't connected with this app.</sub>
 
 ## Requirements
 
@@ -145,22 +150,44 @@ When you close the app, it asks whether to keep your work for next time or clear
 - For links, timestamps are taken from the description or the video's chapters, whichever lists more tracks. For videos over 10 minutes with neither, the top comments are searched.
 - For files, they are taken from chapters in the file, a `.cue` sheet, or a `.txt` file with the same name.
 - *Paste timestamps* accepts most tracklist layouts, including lists of track lengths that add up to the whole length.
-- **Listen and cut**, the coloured button at the top right of *Tracks and stems*, lets you hear a whole song or mix. It is also for cutting mixes without a track list. It plays the mix and shows its sound as a picture. Press **Cut here** (or M) where a new track starts, then drag a cut or use the 0.1 second buttons to fine-tune it, and type the names.
+- **Listen and cut**, the coloured button at the top right of *Tracks and stems*, lets you hear a whole song or mix. It is also for cutting mixes without a track list. It plays the mix and shows its sound as a picture. Press **Cut here** (or M) where a new track starts, then drag a cut or use the 0.1 second buttons to fine-tune it, and type the names. A cut you drag close to the play line jumps onto it.
   - **Play** goes on through all the cuts. **Play track** plays only the selected track and stops at the next cut. A click in the picture plays on from there.
   - Drag the play line to hear where you are. This pauses playing. The music keeps its own pitch however slowly or fast you drag, and dragging backwards plays it in reverse. Very fast drags play short stretches of it instead. When you stop moving, the sound stops too, even with the button still down.
   - Zoom the lower picture with the mouse wheel or the Zoom buttons, from 10 minutes down to 2 seconds. It starts at 20 seconds for every song. Drag the grip under it to make it taller.
-  - Tick *Fade in* or *Fade out* and set the seconds to fade the selected tracks. While **Same for every track** is ticked, all tracks share the same fades, also the ones you cut later. You hear the fades when you play the mix, and the picture shows them. **Play fade out** plays only that part of a track. With *Same as the file* or *M4A*, tracks with a fade are encoded once more at high quality, because sound that changes can't be copied as it is. The others are still copied without loss.
+  - **Snap line to hit** (or S) moves the play line to the start of the nearest drum hit, before or after it. If you used a cut last, the button says **Snap cut to hit** and moves that cut instead. See [Loops and sample packs](#loops-and-sample-packs).
+  - Tick **Loop** (or L) to repeat the selected track without a gap.
+  - Tick *Fade in* or *Fade out* and set how long the selected tracks take to fade, from 1 ms to 60 s. You can type it too, such as `5 ms` or `2 s`. While **Same for every track** is ticked, all tracks share the same fades, also the ones you cut later. Untick it to give every track its own fades back. You hear the fades when you play the mix, and the picture shows them. **Play fade out** plays only that part of a track. With *Same as the file* or *M4A*, tracks with a fade are encoded once more at high quality, because sound that changes can't be copied as it is. The others are still copied without loss.
   - *Speed* plays from half to four times as fast at the same pitch. It doesn't change what is saved.
   - Nothing is streamed: a song from a link is downloaded in full first, and saving uses that same download. It is kept, so it isn't downloaded again the next time, until you choose **Clear** when closing the app. While this window is open, it also uses about 170 MB of disk space for each hour of sound.
 - For Mixcloud, the app also reads the track times on the mix's page. They can be a few seconds off, or miss songs, so nothing is cut by them until you tick *Cut into tracks* or check them in *Listen and cut*. Parts without a known song are called *Unknown*.
 - A coloured tag next to *Listen and cut* shows when a mix has track times or a tracklist. Click it to see the songs. In the song list, *Tracklist* or *Track times* says the same.
 - Some pages list the songs without times. In *Listen and cut* that list is next to your cuts, and each new cut is named after the next song. Double-click a song there to give its name to the selected track.
-- Comments that people left at a moment of the song, on SoundCloud and YouTube, show as purple dots on the upper picture in *Listen and cut*. Hover over one to read it, or untick *comments* to hide them. They are only a help and never become cuts. Names aren't shown or kept.
+- Comments that people left at a moment of the song, on SoundCloud and YouTube, show as purple dots on the upper picture in *Listen and cut*. Point at one to read it, or untick *comments* to hide them. They are only a help and never become cuts. Names aren't shown or kept.
 - *More > Load a .cue or text file* reads a cue sheet from your PC.
+- **Set artist…**, under the tracks and in *Listen and cut*, gives many tracks the same artist: all of them, only the selected ones, or only those by one artist. Hold Ctrl or Shift to select several. You can also right-click a track.
+- Tracks without an artist in the list get the one in the title of the page, such as *Artist - Album*. Without one there, they get the name of the uploader.
 - *More > Swap artist and title* fixes lists written as "Title - Artist".
 - *Shift cuts* moves every cut by a number of seconds.
 - Anything over 10 minutes with two or more timestamps is cut automatically. Shorter ones aren't, because songs often have chapters such as "Chorus". Tick *Cut into tracks* to override this.
 - Anything before the first timestamp is saved as `00 - Intro`.
+
+### Loops and sample packs
+For making samples, for example for an MPC or another sampler:
+1. To use only the drums, or another part, split the song into stems first. With **Add to list when done** ticked, the stems appear under *Links and files* when they are ready.
+2. Select the stem and open **Listen and cut**. Put the line near the hit where the loop should start, press **Snap line to hit**, then **Cut here**. Do the same where it should end. If you already have a cut near it, drag the cut to the line and it jumps onto it. Cuts can be as close as 0.05 seconds, so single hits work too.
+3. Select the loop, tick **Loop** and press **Play track** to hear whether it runs smoothly. If it clicks, tick *Fade in* and *Fade out*. For anything up to 15 seconds they start at 2 and 5 ms, which stops clicks and keeps the hits sharp.
+4. Under **Bars**, choose how many bars it is. The list shows the tempo for each choice, counting 4 beats a bar, and the one that makes sense is usually right. The tempo goes into the file name, such as `Loop 92 BPM 2 bars.wav`, and follows if you move a cut. MP3, FLAC, OGG and OPUS files also get it as a tag.
+5. Press **Use these cuts**, untick the pieces you don't want, choose **WAV** as the format, tick **Sample pack** and give the pack a name. Then save.
+
+**Sample pack** puts everything you save into one folder, also from different songs, with short names for a small screen. A sound never replaces a different one with the same name. It is off again each time you open the app.
+
+**Sort into folders** makes folders in the pack for *Drums*, *Bass*, *Vocals* and so on, by the stem each sound comes from. Sounds that aren't from a stem go into *Mixed*. In each one, tracks with bars go into *Loops* and the other cuts into *One-shots*. Sounds that are already in the pack stay where they are.
+
+**Where a sound came from** is kept in two places:
+- In the file: a piece cut from a file on your PC names the song, the times, and the link if there is one.
+- In `Sources.txt`, which every sample pack has. Tick **List sources** to get one next to other files and stems too. It lists the song, the part, the link, and the licence if the song's page names one.
+
+These notes help you give credit. They don't give you permission: check the licence, or ask the owner, before you share or sell something made with other people's music.
 
 ### Cover art
 - **Original cover** is the picture from the song's page, or the one inside the file.
@@ -172,17 +199,20 @@ When you close the app, it asks whether to keep your work for next time or clear
 ### Formats
 For links:
 - **MP3 320** and **MP3 V0** are converted from the best audio the site offers. YouTube's is roughly 130-160 kbps and other sites are often similar, so 320 doesn't add quality.
+- **WAV** is made from the same audio, for samplers. It can't hold a cover.
 - **M4A** keeps AAC audio untouched, even when cutting. YouTube, SoundCloud and Mixcloud offer it. Anything else is converted.
 
 For files:
 - **Same as the file** copies the audio untouched, even when cutting. WAV, AIFF and FLAC are saved as FLAC, which sounds identical.
-- **MP3 320**, **MP3 V0** and **FLAC** convert it. Converting a compressed file to FLAC doesn't improve it.
-- OGG and OPUS files are saved without cover art.
+- **MP3 320**, **MP3 V0**, **FLAC** and **WAV** (24-bit) convert it. Converting a compressed file to FLAC or WAV doesn't improve it.
+- Cuts saved as FLAC or WAV are exact. MP3, M4A, OGG and OPUS that are copied untouched can only be cut between small blocks of sound, so use WAV or FLAC for loops.
+- WAV, OGG and OPUS files are saved without cover art.
 
 ## Output
 - Playlists and albums: `<Save to>\<Playlist>\01 - Artist - Title.mp3`. A complete download also gets an `.m3u8`.
 - Single songs from links, and songs picked from a search: `<Save to>\Singles\`
 - Files: `<Save to>\Artist - Title.mp3`, with the track number first if the file has one.
+- Sample packs: `<Save to>\<Pack>\`, with `Sources.txt`. With *Sort into folders*, in there `Drums\Loops\`, `Drums\One-shots\` and so on.
 - Mixes: their own folder, one file per track. *Also keep the uncut mix* adds the whole file with chapters and a `.cue`, and puts the tracks in `Tracks\`.
 
 Running a playlist again only fetches what is new, unless *Skip files already saved* is off. Songs you edited are always saved again.
@@ -192,6 +222,7 @@ The **+ Stems** button on each song is separate from the tick that saves it, so 
 - *Select all* under the song list shows every song here at once.
 - Select one or more (hold Shift or Ctrl, or press *Select all*) and set the type, quality, format and the parts to keep underneath. A change applies to every selected song that has stems on.
 - To treat songs differently, select them separately.
+- **Add to list when done** adds the finished stems to *Files on this PC*, so you can cut them or listen to them right away.
 - To split a file on this PC without saving a copy, untick it and leave its stems on. The stems go next to the original.
 - **Measure songs for the planned player app** is off unless you turn it on, by clicking *Runs on*. The app then notes how each song's stems sound while it splits them: rhythm, notes, tone and loudness, but no sound itself. It also lists the files it saves and the links they came from. A player that is planned for later can use this to find songs that share something you like. It adds 2 to 3 seconds and about 150 KB a song. Everything stays on your PC in `%USERPROFILE%\.mixcarver\library`; delete that folder to remove it. Splitting into 4 or 6 stems tells the player more than only vocals and instrumental.
 - **Runs on** shows whether your graphics card or the processor does the work. Click it to check again after changing hardware, or to choose the processor.
@@ -261,7 +292,7 @@ Sponsor messages spoken in a mix are part of the audio. Untick them, or cut arou
 ## Build
 - `build.bat` compiles with the Android Studio JDK (or `%JAVA_HOME%`) into `dist\`.
 - `build-installer.bat` also makes `release\Mixcarver-Setup-<version>.exe` with Inno Setup 6.
-- `test.bat` runs the offline checks. If `ffmpeg` is installed in the app, it also cuts files in every format and listens to the result. `Live`, `LinksTest`, `LinkWindowTest`, `CutterTest`, `SheetTest`, `OneTrack`, `SessionTest`, `SitesTest`, `SearchTest`, `FindTest`, `TasteTest`, `PageTest`, `TracklistTest`, `SiftTest`, `CommentsTest`, `QueueTest`, `LibraryTest`, `StemsLive`, `StemInstall` and `WindowTest` in `tests\` do real downloads or installs.
+- `test.bat` runs the offline checks. If `ffmpeg` is installed in the app, it also cuts files in every format and listens to the result. `Live`, `LinksTest`, `LinkWindowTest`, `CutterTest`, `ArtistTest`, `SheetTest`, `OneTrack`, `SessionTest`, `SitesTest`, `SearchTest`, `FindTest`, `TasteTest`, `PageTest`, `TracklistTest`, `SiftTest`, `CommentsTest`, `CreditTest`, `PackTest`, `QueueTest`, `LibraryTest`, `StemsLive`, `StemInstall` and `WindowTest` in `tests\` do real downloads or installs.
 
 ## How it relates to yt-dlp
 Mixcarver is a window around [yt-dlp](https://github.com/yt-dlp/yt-dlp), a widely used open-source project that does all the reading and fetching of online audio. The app adds the song list, tag editing, cutting and stem splitting. It is not affiliated with yt-dlp, and yt-dlp is not included here: the app fetches the official release when you ask it to.

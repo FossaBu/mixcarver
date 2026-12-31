@@ -26,6 +26,7 @@ final class StemsBar extends JPanel {
     private final Host host;
     private final Preferences prefs;
     private final JCheckBox on = Ui.check("Split into stems", false);
+    final JCheckBox addBox = Ui.check("Add to list when done", false);
     private final JLabel about = Ui.muted(" ");
     private final JButton engine = Ui.quiet("…", Glyph.CHIP, e -> hardware());
     private final JComboBox<Kind> kind;
@@ -72,7 +73,9 @@ final class StemsBar extends JPanel {
         about.setMinimumSize(new Dimension(10, 16));
         JPanel top = new JPanel(new BorderLayout(8, 0));
         top.setOpaque(false);
-        top.add(Ui.row(on, info()), BorderLayout.WEST); top.add(about, BorderLayout.CENTER); top.add(engine, BorderLayout.EAST);
+        addBox.setFont(Ui.font(Font.PLAIN, 12)); addBox.setSelected(prefs.getBoolean("listStems", false)); addBox.addActionListener(e -> prefs.putBoolean("listStems", addBox.isSelected()));
+        addBox.setToolTipText("<html>Adds the finished stems to <b>Files on this " + Os.PC + "</b>, so you can go on with them, such as cutting drums into loops.<br>They aren't ticked, since they are saved already.</html>");
+        top.add(Ui.row(on, info(), Box.createHorizontalStrut(10), addBox), BorderLayout.WEST); top.add(about, BorderLayout.CENTER); top.add(engine, BorderLayout.EAST);
         add(top, c);
         add(Ui.row(kind, quality, Ui.muted("as"), format, Box.createHorizontalStrut(10), time, Box.createHorizontalGlue()), c);
         JPanel keep = new JPanel(new BorderLayout());

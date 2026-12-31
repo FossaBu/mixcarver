@@ -16,15 +16,16 @@ import java.util.List;
 /** Cutting by ear: plays a mix, shows its sound as a picture, and lets the user mark where each track starts. */
 final class Cutter extends JDialog {
     static final int PER_SECOND = 100;     // loudness values kept for each second
-    static final double CLOSE = 0.5;       // two cuts are never nearer than this
+    static final double CLOSE = 0.05;      // two cuts are never nearer than this: a short drum hit
     static final double[] ZOOM = {2, 5, 10, 20, 30, 60, 120, 300, 600}; // seconds in the close-up
     static final double[] SPEEDS = {0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4};
 
     /** A cut while it is being edited. The track it came from keeps its cover and stem choices. */
     static final class Row {
-        final Mark from; double start, fadeIn, fadeOut; String artist, title;
+        final Mark from; double start, fadeIn, fadeOut; int bars; String artist, title;
+        double[] own; // see Mark
         int listed = -1; // which song of the tracklist it is
-        Row(Mark from, double start, String artist, String title) { if (from != null) { fadeIn = from.fadeIn; fadeOut = from.fadeOut; } this.from = from; this.start = start; this.artist = artist; this.title = title; }
+        Row(Mark from, double start, String artist, String title) { if (from != null) { fadeIn = from.fadeIn; fadeOut = from.fadeOut; bars = from.bars; own = from.own; } this.from = from; this.start = start; this.artist = artist; this.title = title; }
     }
 
     final List<Row> rows = new ArrayList<>();
@@ -59,7 +60,13 @@ final class Cutter extends JDialog {
     private boolean resume;                // whether it was playing before that
     private boolean dragging;              // the line was moved, not just tapped
     private Row only;                      // the one track that is playing, or null when it plays on through the cuts
+    final JButton artistBtn = Ui.quiet("Set artist…", Glyph.PERSON, e -> setArtist());
+    final JButton snap = Ui.quiet("Snap line to hit", Glyph.SNAP, e -> snap());
     final JButton fadeBtn = Ui.quiet("Play fade out", Glyph.PLAY, e -> hearFade());
+    final JComboBox<Integer> barsBox = new JComboBox<>(new Integer[]{0, 1, 2, 3, 4, 6, 8, 12, 16, 32});
+    final JCheckBox loopBox = Ui.check("Loop", false);
+    private boolean once;                  // it stops at the end of the track, even with Loop on
+    private JLabel balloon;                // the comments under the mouse
     private volatile boolean shut;
     private double length;
     private boolean edited;
@@ -106,28 +113,37 @@ final class Cutter extends JDialog {
         table.setRowHeight(28);
         table.putClientProperty("terminateEditOnFocusLost", true);
         for (JCheckBox b : List.of(inBox, outBox)) { b.setFocusable(false); b.addActionListener(e -> fade(b == inBox, b == outBox, false)); }
-        for (JSpinner s : List.of(inTime, outTime)) s.addChangeListener(e -> fade(s == inTime, s == outTime, false));
+        for (JSpinner s : List.of(inTime, outTime)) s.addChangeListener(e -> timed(s, s == inTime ? "fadeIn" : "fadeOut"));
         inBox.setToolTipText("The selected tracks start silent and get louder. Your original file isn't changed"); outBox.setToolTipText("The selected tracks get quieter until they end silent");
-        everyBox.setToolTipText("While this is ticked, all tracks share the same fades, also the ones you cut later"); everyBox.setFocusable(false);
-        everyBox.setSelected(rows.size() > 1 && rows.get(0).fadeIn + rows.get(0).fadeOut > 0 && rows.stream().allMatch(r -> r.fadeIn == rows.get(0).fadeIn && r.fadeOut == rows.get(0).fadeOut));
-        everyBox.addActionListener(e -> { if (everyBox.isSelected()) { fade(true, true, true); note.setText("All tracks share these fades now. Untick it to change them one by one."); } });
+        everyBox.setToolTipText("<html>While this is ticked, all tracks share the same fades, also the ones you cut later.<br>Untick it to give every track its own fades back.</html>"); everyBox.setFocusable(false);
+        everyBox.setSelected(rows.stream().anyMatch(r -> r.own != null));
+        everyBox.addActionListener(e -> every(everyBox.isSelected()));
+        barsBox.setRenderer(new Bars()); barsBox.setFocusable(false); barsBox.setMaximumRowCount(12); barsBox.setFont(Ui.font(Font.PLAIN, 12)); barsBox.setPreferredSize(new Dimension(142, 26)); barsBox.setMaximumSize(new Dimension(142, 28));
+        barsBox.setToolTipText("For loops: how many bars of 4 beats the selected track is. The one with a sensible tempo is usually right. The tempo goes into the file name");
+        barsBox.addActionListener(e -> bars());
+        artistBtn.setFocusable(false); artistBtn.setToolTipText("Give all tracks, or the selected ones, the same artist");
+        snap.setFocusable(false); snap.setToolTipText("<html>Moves the line, or the selected cuts, to where the nearest drum hit starts. It takes the one you used last, and the button says which.<br>Easiest: put the line near a hit, press this, then press Cut here. You can also press S</html>");
+        loopBox.setFocusable(false); loopBox.addActionListener(e -> loop());
+        loopBox.setToolTipText("Play the selected track over and over, to hear whether it loops well. You can also press L. Nothing about the saved file changes");
         player.gain = this::gain;
-        Ui.width(table, 5, 120, 150);
+        Ui.width(table, 5, 110, 140); Ui.width(table, 6, 96, 110);
         Ui.width(table, 0, 34, 40); Ui.width(table, 1, 84, 96); Ui.width(table, 2, 70, 84);
-        table.getSelectionModel().addListSelectionListener(e -> { showFades(); repaint(); });
+        table.getSelectionModel().addListSelectionListener(e -> { aim(false); showFades(); repaint(); });
         table.addMouseListener(new MouseAdapter() {
-            @Override public void mousePressed(MouseEvent e) { int r = table.rowAtPoint(e.getPoint()); if (r >= 0 && e.getClickCount() == 1 && !table.isEditing()) go(rows.get(r).start); }
+            @Override public void mousePressed(MouseEvent e) { int r = table.rowAtPoint(e.getPoint());
+                if (Os.right(e)) { if (r < 0) return; stopEdit(); if (!table.isRowSelected(r)) table.setRowSelectionInterval(r, r); JPopupMenu m = new Theme.Menu(); m.add(Ui.menu("Set artist…", Cutter.this::setArtist)); m.show(table, e.getX(), e.getY()); return; }
+                if (r >= 0 && e.getClickCount() == 1 && !table.isEditing()) { go(rows.get(r).start); aim(false); } }
         });
 
         JPanel strips = new JPanel(new BorderLayout(0, 6)), north = new JPanel(new BorderLayout(0, 10)), south = new JPanel(new BorderLayout(0, 10)), root = new JPanel(new BorderLayout(0, 10));
         for (JPanel p : List.of(strips, north, south)) p.setOpaque(false);
         whole.setPreferredSize(new Dimension(860, 54)); close.setPreferredSize(new Dimension(860, 130));
-        whole.setToolTipText("The whole mix. Click to go there, or drag to hear where you are"); close.setToolTipText("<html>Drag to hear where you are. The mouse wheel zooms.<br>Drag a cut, or the number on top of it, to move the cut.</html>");
+        whole.setToolTipText("The whole mix. Click to go there, or drag to hear where you are"); close.setToolTipText("<html>Drag to hear where you are. The mouse wheel zooms.<br>Drag a cut, or the number on top of it, to move the cut. Close to the line, it jumps onto it.</html>");
         strips.add(whole, BorderLayout.NORTH); strips.add(close, BorderLayout.CENTER);
         ToolTipManager.sharedInstance().registerComponent(whole);
         chatBox.setVisible(false); chatBox.setFocusable(false); chatBox.setForeground(Ui.CHAT);
-        chatBox.setToolTipText("What people wrote about a moment in this mix. Hover over a dot to read it. They are only a help: they never become cuts");
-        chatBox.addActionListener(e -> { chatShown = chatBox.isSelected(); whole.repaint(); });
+        chatBox.setToolTipText("What people wrote about a moment in this mix. Point at a dot to read it. They are only a help: they never become cuts");
+        chatBox.addActionListener(e -> { chatShown = chatBox.isSelected(); hover(null); whole.repaint(); });
         JPanel top = new JPanel(new BorderLayout(8, 0));
         top.setOpaque(false);
         top.add(name, BorderLayout.CENTER); top.add(chatBox, BorderLayout.EAST);
@@ -144,8 +160,8 @@ final class Cutter extends JDialog {
         note.setMinimumSize(new Dimension(10, 16));
         JPanel tools = new JPanel(new GridLayout(2, 1, 0, 6));
         tools.setOpaque(false);
-        tools.add(Ui.row(del, less, more, hear, fadeBtn, Box.createHorizontalGlue()));
-        tools.add(Ui.row(inBox, inTime, Ui.muted("s"), Box.createHorizontalStrut(14), outBox, outTime, Ui.muted("s"), Box.createHorizontalStrut(14), everyBox, Box.createHorizontalGlue()));
+        tools.add(Ui.row(del, less, more, snap, hear, loopBox, Box.createHorizontalStrut(6), fadeBtn, Box.createHorizontalGlue(), artistBtn));
+        tools.add(Ui.row(inBox, inTime, Box.createHorizontalStrut(14), outBox, outTime, Box.createHorizontalStrut(14), everyBox, Box.createHorizontalGlue(), Ui.muted("Bars"), barsBox));
         south.add(tools, BorderLayout.NORTH);
         JPanel end = new JPanel(new BorderLayout(8, 0));
         end.setOpaque(false);
@@ -177,7 +193,7 @@ final class Cutter extends JDialog {
         split.setBorder(null); split.setOpaque(false); split.setDividerSize(14); split.setFocusable(false);
         root.add(split, BorderLayout.CENTER); root.add(south, BorderLayout.SOUTH);
         setContentPane(root);
-        key("SPACE", this::toggle); key("M", this::cut); key("LEFT", () -> move(-5)); key("RIGHT", () -> move(5));
+        key("SPACE", this::toggle); key("L", loopBox::doClick); key("S", this::snap); key("M", this::cut); key("LEFT", () -> move(-5)); key("RIGHT", () -> move(5));
         key("shift LEFT", () -> move(-1)); key("shift RIGHT", () -> move(1)); key("PLUS", () -> zoom(-1)); key("ADD", () -> zoom(-1)); key("EQUALS", () -> zoom(-1)); key("MINUS", () -> zoom(1)); key("SUBTRACT", () -> zoom(1)); key("DELETE", this::remove); key("ESCAPE", this::cancel);
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter() { @Override public void windowClosing(WindowEvent e) { cancel(); } });
@@ -237,6 +253,34 @@ final class Cutter extends JDialog {
         whole.repaint();
     }
 
+    /** Shows the comments near the mouse at once, below the top picture. None hides them. */
+    private void hover(MouseEvent e) {
+        List<Comments.Note> l = e == null || chat.isEmpty() || !chatBox.isSelected() ? List.of() : Comments.near(chat, whole.second(e.getX()), REACH * whole.span() / Math.max(1, whole.getWidth()));
+        if (l.equals(whole.lit)) return;
+        whole.lit = l;
+        whole.repaint();
+        JLayeredPane over = getRootPane().getLayeredPane();
+        if (balloon == null) {
+            balloon = new JLabel();
+            balloon.setOpaque(true); balloon.setFont(Ui.font(Font.PLAIN, 13));
+            over.add(balloon, JLayeredPane.POPUP_LAYER);
+        }
+        balloon.setVisible(!l.isEmpty());
+        if (l.isEmpty()) return;
+        StringBuilder b = new StringBuilder("<html><table cellspacing=0 cellpadding=2>");
+        for (Comments.Note n : l.subList(0, Math.min(5, l.size()))) b.append("<tr><td valign=top width=48><b>").append(Timestamps.show(Math.floor(n.at()))).append("</b></td><td width=290>").append(n.text().replace("&", "&amp;").replace("<", "&lt;")).append("</td></tr>");
+        if (l.size() > 5) b.append("<tr><td></td><td>and ").append(l.size() - 5).append(" more here</td></tr>");
+        balloon.setText(b.append("</table></html>").toString());
+        balloon.setBackground(UIManager.getColor("ToolTip.background")); balloon.setForeground(UIManager.getColor("ToolTip.foreground"));
+        balloon.setBorder(new CompoundBorder(new LineBorder(Ui.CHAT), new EmptyBorder(4, 8, 4, 8)));
+        balloon.setSize(balloon.getPreferredSize());
+        Point p = SwingUtilities.convertPoint(whole, whole.x(l.get(0).at()), whole.getHeight() + 5, over);
+        balloon.setLocation(Math.max(4, Math.min(over.getWidth() - balloon.getWidth() - 4, p.x - 24)), p.y);
+    }
+    /** What is shown there now, or null. */
+    String said() { return balloon == null || !balloon.isVisible() ? null : balloon.getText(); }
+    private static final int REACH = 10; // points at a dot from this many pixels away
+
     /** Shows the window until it is closed. Returns the cuts, or null if they weren't wanted. */
     List<Mark> ask() {
         tick.start();
@@ -272,10 +316,10 @@ final class Cutter extends JDialog {
 
     // ------------------------------------------------------------------ playing
 
-    void toggle() { stopEdit(); only = null; player.until = Double.POSITIVE_INFINITY; if (player.playing()) player.pause(); else { if (length > 0 && player.at() >= length - 0.2) player.seek(0); player.play(); } refresh(); }
+    void toggle() { aim(true); stopEdit(); only = null; player.until = Double.POSITIVE_INFINITY; int s = table.getSelectedRow(); if (player.playing()) player.pause(); else if (loopBox.isSelected() && s >= 0) { Row r = rows.get(s); play(r, at(player.at()) == r && player.at() < end(s) - 0.05 ? player.at() : r.start, false); return; } else { if (length > 0 && player.at() >= length - 0.2) player.seek(0); player.play(); } refresh(); }
     private Player player() { return player; }
 
-    void go(double t) { seek(Math.max(0, length > 0 ? Math.min(t, length) : t)); close.seen = -1; refresh(); }
+    void go(double t) { seek(Math.max(0, length > 0 ? Math.min(t, length) : t)); close.seen = -1; refresh(); aim(true); }
     /** Moves the line. When one track is playing, it is the one there from now on. */
     private void seek(double t) { if (only != null) only = at(t); limit(); player.seek(t); }
     private Row at(double t) { Row x = rows.get(0); for (Row r : rows) if (r.start <= t + 0.005) x = r; return x; }
@@ -284,18 +328,28 @@ final class Cutter extends JDialog {
         if (only != null && !rows.contains(only)) only = at(player.at());
         int i = only == null ? -1 : rows.indexOf(only);
         player.until = i < 0 || i + 1 >= rows.size() ? Double.POSITIVE_INFINITY : rows.get(i + 1).start;
+        player.loop = i >= 0 && loopBox.isSelected() && !once ? only.start : Double.NaN;
+    }
+    /** Loop was switched on or off. While it plays, the selected track starts to repeat, or plays to its end and stops. */
+    private void loop() {
+        int s = table.getSelectedRow();
+        if (loopBox.isSelected() && player.playing() && s >= 0) {
+            if (at(player.at()) == rows.get(s)) { only = rows.get(s); once = false; } else play(rows.get(s), rows.get(s).start, false);
+        }
+        note.setText(loopBox.isSelected() ? "Play repeats the selected track." : " ");
+        refresh();
     }
     private void move(double s) { go(player.at() + s); }
-    /** Plays the selected track and stops at the next cut. */
-    void hear() { int r = table.getSelectedRow(); if (r >= 0) play(rows.get(r), rows.get(r).start); }
-    private void play(Row r, double from) { stopEdit(); player.pause(); only = r; go(from); only = r; limit(); player.play(); refresh(); }
+    /** Plays the selected track and stops at the next cut, or goes back to its start. */
+    void hear() { int r = table.getSelectedRow(); if (r >= 0) play(rows.get(r), rows.get(r).start, false); }
+    private void play(Row r, double from, boolean once) { stopEdit(); this.once = once; player.pause(); only = r; go(from); only = r; limit(); player.play(); refresh(); aim(false); }
 
     /** Plays the fade out of the selected track, and the two seconds before it. */
     void hearFade() {
         int r = table.getSelectedRow();
         if (r < 0 || rows.get(r).fadeOut <= 0) return;
         Row x = rows.get(r);
-        play(x, Math.max(x.start, end(r) - Exporter.fades(x.fadeIn, x.fadeOut, end(r) - x.start)[1] - 2));
+        play(x, Math.max(x.start, end(r) - Exporter.fades(x.fadeIn, x.fadeOut, end(r) - x.start)[1] - 2), true);
     }
 
     /** The cuts so far, or null if nothing was changed. */
@@ -334,6 +388,7 @@ final class Cutter extends JDialog {
         seek(t);
         if (resume && !dragging) player.play();
         resume = false;
+        aim(true);
         refresh();
     }
 
@@ -350,6 +405,7 @@ final class Cutter extends JDialog {
     }
 
     private void refresh() {
+        barsBox.repaint(); // the length may have changed
         List<double[]> f = new ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {
             Row r = rows.get(i);
@@ -367,14 +423,57 @@ final class Cutter extends JDialog {
 
     // ------------------------------------------------------------------ fades
 
+    /** A length as people say it: 5 ms or 3 s. */
+    static String span(double s) { return s < 1 ? Timestamps.plain(Math.round(s * 1e4) / 10.0) + " ms" : Timestamps.plain(Math.round(s * 1000) / 1000.0) + " s"; }
+
+    /** Reads 5 ms, 5ms, 0.005 or 3 s. A number alone is in the unit that was there. NaN if it is none of them. */
+    static double span(String t, double was) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d*[.,]?\\d+)\\s*(ms|s|sec|seconds?)?").matcher(t.trim().toLowerCase(Locale.ROOT));
+        if (!m.matches()) return Double.NaN;
+        double v = Double.parseDouble(m.group(1).replace(',', '.'));
+        if ("ms".equals(m.group(2)) || m.group(2) == null && was < 1 && v >= 1) v /= 1000;
+        return Math.max(0.001, Math.min(60, Math.round(v * 1000) / 1000.0));
+    }
+
+    private static final double[] STEPS = {0.001, 0.002, 0.003, 0.005, 0.007, 0.01, 0.015, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5}; // and from there by half a second
+
     private static JSpinner seconds(String key) {
-        JSpinner s = new JSpinner(new SpinnerNumberModel(Math.max(0.5, Math.min(60, Theme.prefs().getDouble(key, 3))), 0.5, 60.0, 0.5));
-        s.setEditor(new JSpinner.NumberEditor(s, "0.#"));
-        ((JSpinner.DefaultEditor) s.getEditor()).getTextField().setFont(Ui.font(Font.PLAIN, 12));
-        s.setPreferredSize(new Dimension(64, 26)); s.setMaximumSize(new Dimension(64, 28));
-        s.setToolTipText("How many seconds it takes");
-        s.addChangeListener(e -> Theme.prefs().putDouble(key, (Double) s.getValue()));
+        JSpinner s = new JSpinner(new SpinnerNumberModel(last(key, false), 0.001, 60.0, 0.5) {
+            private double now() { return getNumber().doubleValue(); }
+            @Override public Object getNextValue() {
+                for (double x : STEPS) if (x > now() + 1e-6) return x;
+                double x = Math.floor(now() * 2 + 1e-6) / 2 + 0.5;
+                return x > 60 ? null : (Object) x;
+            }
+            @Override public Object getPreviousValue() {
+                if (now() > 0.5 + 1e-6) return Math.max(0.5, Math.ceil(now() * 2 - 1e-6) / 2 - 0.5);
+                for (int i = STEPS.length - 1; i >= 0; i--) if (STEPS[i] < now() - 1e-6) return STEPS[i];
+                return null;
+            }
+        });
+        JSpinner.DefaultEditor e = new JSpinner.DefaultEditor(s);
+        JFormattedTextField f = e.getTextField();
+        f.setFormatterFactory(new javax.swing.text.DefaultFormatterFactory(new JFormattedTextField.AbstractFormatter() {
+            @Override public Object stringToValue(String t) throws java.text.ParseException { double v = span(t, (Double) s.getValue()); if (Double.isNaN(v)) throw new java.text.ParseException(t, 0); return v; }
+            @Override public String valueToString(Object v) { return v == null ? "" : span((Double) v); }
+        }));
+        f.setEditable(true); f.setHorizontalAlignment(SwingConstants.RIGHT); f.setFont(Ui.font(Font.PLAIN, 12));
+        s.setEditor(e);
+        s.setPreferredSize(new Dimension(78, 26)); s.setMaximumSize(new Dimension(78, 28));
+        s.setToolTipText("<html>How long it takes, from 1 ms to 60 s. You can type it too, such as <b>5 ms</b> or <b>2 s</b>.<br>For loops and hits, a few milliseconds are enough to stop clicks. Keep the fade in very short, so that a drum hit stays sharp.</html>");
         return s;
+    }
+
+    /** What was last used, apart for long tracks and for loops. */
+    private static double last(String key, boolean loop) { return Math.max(0.001, Math.min(60, Theme.prefs().getDouble(loop ? key + "Loop" : key, !loop ? 3 : key.equals("fadeIn") ? 0.002 : 0.005))); }
+
+    /** Something this short, or with bars, is a loop or a hit, and three seconds of fade would be far too much for it. */
+    private boolean loop(int row) { return rows.get(row).bars > 0 || end(row) - rows.get(row).start <= 15; }
+
+    private void timed(JSpinner s, String key) {
+        int r = table.getSelectedRow();
+        if (!filling && r >= 0 && r < rows.size()) Theme.prefs().putDouble(loop(r) ? key + "Loop" : key, (Double) s.getValue());
+        fade(s == inTime, s == outTime, false);
     }
 
     private double end(int row) { return row + 1 < rows.size() ? rows.get(row + 1).start : length; }
@@ -390,16 +489,32 @@ final class Cutter extends JDialog {
     private void showFades() {
         int r = table.getSelectedRow();
         boolean any = r >= 0 && r < rows.size();
-        for (JComponent c : List.of(inBox, outBox, inTime, outTime, everyBox)) c.setEnabled(any);
+        for (JComponent c : List.of(inBox, outBox, inTime, outTime, everyBox, barsBox)) c.setEnabled(any);
         fadeBtn.setEnabled(any && rows.get(r).fadeOut > 0);
         if (!any) return;
         Row x = rows.get(r);
         filling = true;
+        barsBox.setSelectedItem(x.bars); barsBox.repaint();
         inBox.setSelected(x.fadeIn > 0); outBox.setSelected(x.fadeOut > 0);
         // The time of a track without a fade stays what was last used, ready for the next one
-        if (x.fadeIn > 0) inTime.setValue(x.fadeIn);
-        if (x.fadeOut > 0) outTime.setValue(x.fadeOut);
+        inTime.setValue(x.fadeIn > 0 ? x.fadeIn : last("fadeIn", loop(r)));
+        outTime.setValue(x.fadeOut > 0 ? x.fadeOut : last("fadeOut", loop(r)));
         filling = false;
+    }
+
+    /** Ticked, all tracks get the fades of the selected one. Unticked, each gets back what it had, and a track cut in between has none. */
+    private void every(boolean on) {
+        if (on) {
+            for (Row r : rows) r.own = new double[]{r.fadeIn, r.fadeOut};
+            edited = true;
+            fade(true, true, true);
+            note.setText("All tracks share these fades now. Untick it to give each one its own back.");
+            return;
+        }
+        for (Row r : rows) if (r.own != null) { r.fadeIn = r.own[0]; r.fadeOut = r.own[1]; r.own = null; edited = true; }
+        if (!rows.isEmpty()) model.fireTableRowsUpdated(0, rows.size() - 1);
+        showFades(); refresh();
+        note.setText("Every track has its own fades again.");
     }
 
     /** Gives the selected tracks, or all of them, the fades that are set. All of them too while they share their fades. Only the ones that were changed, since the tracks may differ in the other. */
@@ -427,17 +542,120 @@ final class Cutter extends JDialog {
 
     void cut() {
         stopEdit();
-        double t = Math.round(player.at() * 100) / 100.0;
+        double t = Math.round(player.at() * 10000) / 10000.0; // finer than it shows, so that it stays on a hit
         if (rows.stream().anyMatch(r -> Math.abs(r.start - t) < CLOSE)) { note.setText("There is already a cut here."); return; }
-        if (length > 0 && t > length - 1) { note.setText("That is the end of the mix."); return; }
+        if (length > 0 && t > length - tail()) { note.setText("That is the end of the mix."); return; }
         Row n = new Row(null, t, item.by(), "Track");
-        if (everyBox.isSelected()) { n.fadeIn = rows.get(0).fadeIn; n.fadeOut = rows.get(0).fadeOut; }
+        if (everyBox.isSelected()) { n.own = new double[2]; n.fadeIn = rows.get(0).fadeIn; n.fadeOut = rows.get(0).fadeOut; }
         rows.add(n);
         boolean named = Tracklist.next(rows, n, names, item.by());
+        aim(false);
         if (only != null) only = n; // the line is in the new one now
         changed(n);
         note.setText("Cut at " + Timestamps.show(t) + (named ? ", and named after the next song on the tracklist." : ".") + " Double-click a name to change it.");
         if (named) songs.ensureIndexIsVisible(Math.min(names.size() - 1, n.listed + 1));
+    }
+
+    /** So near the end of the sound there is nothing left to cut off. */
+    private double tail() { return length >= Model.LONG ? 1 : CLOSE; }
+
+    private boolean line = true;
+    /** Snap takes what was used last: the line, or the selected cuts. */
+    private void aim(boolean line) {
+        this.line = line;
+        snap.setText(line ? "Snap line to hit" : table.getSelectedRowCount() > 1 ? "Snap cuts to hit" : "Snap cut to hit");
+    }
+
+    /** Moves the line to where the nearest hit starts, ready to cut there. */
+    private void snapLine() {
+        if (snapping) return;
+        snapping = true;
+        player.pause(); only = null;
+        double was = line();
+        refresh();
+        Thread t = new Thread(() -> {
+            double to = Double.NaN;
+            try { to = Hit.near(ffmpeg, file, was); if (Double.isNaN(to)) to = Hit.near(ffmpeg, file, was, 2); } catch (IOException e) { /* the line stays */ }
+            double hit = to;
+            SwingUtilities.invokeLater(() -> {
+                snapping = false;
+                if (shut || scrub != null || player.playing() || Math.abs(player.at() - was) > 0.0005) return; // it was moved meanwhile
+                if (Double.isNaN(hit)) { note.setText("There is no clear hit within 2 seconds of the line."); return; }
+                boolean there = Math.abs(hit - was) < 0.0005;
+                go(hit);
+                note.setText(rows.stream().anyMatch(r -> Math.abs(r.start - hit) < CLOSE) ? "The line is at the start of a hit. There is already a cut here." : (there ? "The line is already at the start of a hit." : "The line is at the start of the nearest hit now.") + " Press Cut here to cut there.");
+            });
+        }, "snap");
+        t.setDaemon(true); t.start();
+    }
+
+    /** Moves the selected cuts to where the nearest hit starts, or the line if that was used last. */
+    void snap() {
+        stopEdit();
+        if (line) { snapLine(); return; }
+        List<Row> l = Arrays.stream(table.getSelectedRows()).mapToObj(rows::get).toList();
+        if (l.isEmpty() || snapping) return;
+        snapping = true;
+        Map<Row, Double> was = new LinkedHashMap<>();
+        l.forEach(r -> was.put(r, r.start));
+        Thread t = new Thread(() -> {
+            Map<Row, Double> to = new LinkedHashMap<>();
+            for (var x : was.entrySet()) { if (shut) return; try { to.put(x.getKey(), Hit.near(ffmpeg, file, x.getValue())); } catch (IOException e) { /* this one stays */ } }
+            SwingUtilities.invokeLater(() -> snapped(was, to));
+        }, "snap");
+        t.setDaemon(true); t.start();
+    }
+    private boolean snapping;
+    private void snapped(Map<Row, Double> was, Map<Row, Double> to) {
+        snapping = false;
+        if (shut) return;
+        int moved = 0, there = 0;
+        Row first = null;
+        for (var x : to.entrySet()) {
+            Row r = x.getKey(); double t = x.getValue();
+            if (!rows.contains(r) || r.start != was.get(r) || Double.isNaN(t) || t > length - tail() || rows.stream().anyMatch(o -> o != r && Math.abs(o.start - t) < CLOSE)) continue;
+            if (first == null) first = r;
+            if (Math.abs(r.start - t) < 0.0005) { there++; continue; }
+            r.start = t; moved++;
+        }
+        int none = was.size() - moved - there;
+        if (moved > 0) {
+            changed(first);
+            for (Row r : was.keySet()) { int i = rows.indexOf(r); if (i >= 0) table.addRowSelectionInterval(i, i); }
+            if (!player.playing() || only != null) go(first.start);
+            aim(false);
+        }
+        note.setText((moved > 0 ? "Moved " + moved + (moved == 1 ? " cut" : " cuts") + " to the start of the nearest hit." : there > 0 && none == 0 ? (there == 1 ? "This cut is already at the start of a hit." : "These cuts are already at the start of a hit.") + " To snap the line instead, move it first." : "") + (none > 0 ? (moved > 0 ? " " : "") + (was.size() == 1 ? "There is no clear hit within half a second." : none + " had no clear hit within half a second.") : ""));
+    }
+
+    // ------------------------------------------------------------------ tempo
+
+    private final class Bars extends DefaultListCellRenderer {
+        @Override public Component getListCellRendererComponent(JList<?> l, Object v, int i, boolean sel, boolean foc) {
+            super.getListCellRendererComponent(l, v, i, sel, foc);
+            int n = v instanceof Integer x ? x : 0, r = table.getSelectedRow();
+            double s = r < 0 || r >= rows.size() ? 0 : end(r) - rows.get(r).start;
+            setText(n == 0 ? "Not set" : s <= 0 ? String.valueOf(n) : n + (n == 1 ? " bar" : " bars") + " · " + Exporter.bpm(n, s) + " BPM");
+            return this;
+        }
+    }
+    /** One artist for many tracks at once. */
+    private void setArtist() {
+        stopEdit();
+        List<Row> l = List.copyOf(rows);
+        int[] on = table.getSelectedRows();
+        Artists a = Artists.ask(this, l.stream().map(r -> r.artist).toList(), on, item.by());
+        if (a == null) return;
+        for (int r : a.rows()) l.get(r).artist = a.name.getText().trim();
+        edited = true;
+        model.fireTableRowsUpdated(0, rows.size() - 1);
+    }
+
+    private void bars() {
+        if (filling) return;
+        for (int r : table.getSelectedRows()) { rows.get(r).bars = (Integer) barsBox.getSelectedItem(); edited = true; model.fireTableRowsUpdated(r, r); }
+        showFades();
+        if ((Integer) barsBox.getSelectedItem() > 0) note.setText("The tempo goes into the file name and follows when you move a cut.");
     }
 
     void remove() {
@@ -458,14 +676,14 @@ final class Cutter extends JDialog {
         Row x = rows.get(r);
         shift(x, x.start + by);
         changed(x);
-        go(x.start);
+        go(x.start); aim(false);
     }
 
     /** Keeps a cut between its neighbours. */
     private void shift(Row x, double to) {
         int i = rows.indexOf(x);
-        double lo = i == 0 ? 0 : rows.get(i - 1).start + CLOSE, hi = i + 1 < rows.size() ? rows.get(i + 1).start - CLOSE : length > 0 ? length - 1 : to;
-        x.start = Math.round(Math.max(lo, Math.min(hi, to)) * 100) / 100.0;
+        double lo = i == 0 ? 0 : rows.get(i - 1).start + CLOSE, hi = i + 1 < rows.size() ? rows.get(i + 1).start - CLOSE : length > 0 ? length - tail() : to;
+        x.start = Math.round(Math.max(lo, Math.min(hi, to)) * 10000) / 10000.0;
     }
 
     private void changed(Row select) {
@@ -484,7 +702,7 @@ final class Cutter extends JDialog {
         result = new ArrayList<>();
         for (Row r : rows) {
             Mark m = r.from != null ? r.from : new Mark(0, "", "");
-            m.start = r.start; m.artist = r.artist; m.title = r.title; m.fadeIn = r.fadeIn; m.fadeOut = r.fadeOut;
+            m.start = r.start; m.artist = r.artist; m.title = r.title; m.fadeIn = r.fadeIn; m.fadeOut = r.fadeOut; m.own = r.own; m.bars = r.bars;
             result.add(m);
         }
         shut();
@@ -497,7 +715,7 @@ final class Cutter extends JDialog {
     }
 
     final class Rows extends AbstractTableModel {
-        final String[] cols = {"#", "Start", "Length", "Artist", "Title", "Fades"};
+        final String[] cols = {"#", "Start", "Length", "Artist", "Title", "Fades", "Tempo"};
         public int getRowCount() { return rows.size(); }
         public int getColumnCount() { return cols.length; }
         @Override public String getColumnName(int c) { return cols[c]; }
@@ -506,7 +724,8 @@ final class Cutter extends JDialog {
             Row x = rows.get(r);
             double end = r + 1 < rows.size() ? rows.get(r + 1).start : length;
             return switch (c) { case 0 -> r + 1; case 1 -> Timestamps.show(x.start); case 2 -> end > x.start ? Exporter.hms(end - x.start) : ""; case 3 -> x.artist; case 4 -> x.title;
-                default -> (x.fadeIn > 0 ? "in " + Timestamps.plain(x.fadeIn) + " s" : "") + (x.fadeIn > 0 && x.fadeOut > 0 ? ", " : "") + (x.fadeOut > 0 ? "out " + Timestamps.plain(x.fadeOut) + " s" : ""); };
+                case 6 -> x.bars == 0 || end <= x.start ? "" : Exporter.bpm(x.bars, end - x.start) + " BPM, " + x.bars;
+                default -> (x.fadeIn > 0 ? "in " + span(x.fadeIn) : "") + (x.fadeIn > 0 && x.fadeOut > 0 ? ", " : "") + (x.fadeOut > 0 ? "out " + span(x.fadeOut) : ""); };
         }
         @Override public void setValueAt(Object v, int r, int c) {
             if (r >= rows.size()) return;
@@ -517,7 +736,7 @@ final class Cutter extends JDialog {
             else if (c == 4) { if (!s.isEmpty()) x.title = s; }
             else {
                 Double t = Timestamps.parseTime(s);
-                if (t == null || length > 0 && t > length - 1 || rows.stream().anyMatch(o -> o != x && Math.abs(o.start - t) < CLOSE)) { note.setText("That time can't be used."); return; }
+                if (t == null || length > 0 && t > length - tail() || rows.stream().anyMatch(o -> o != x && Math.abs(o.start - t) < CLOSE)) { note.setText("That time can't be used."); return; }
                 x.start = t;
             }
             SwingUtilities.invokeLater(() -> changed(x));
@@ -574,45 +793,50 @@ final class Cutter extends JDialog {
         private int mouse;   // while the line is dragged
         private boolean held, moved; // a tap may shake a little
         private double seen = -1;
+        List<Comments.Note> lit = List.of(); // the comments that can be read now
 
         Strip(boolean near) {
             this.near = near;
             MouseAdapter m = new MouseAdapter() {
+                int pressed, aside; boolean free; // aside: how far from the cut it was taken, such as by its number
                 @Override public void mousePressed(MouseEvent e) {
                     stopEdit();
                     table.requestFocusInWindow(); // so the keys work again after typing a time
+                    if (!near) hover(null);
                     if (!SwingUtilities.isLeftMouseButton(e)) return;
                     dragged = near ? under(e) : null;
                     if (dragged == null) { held = true; moved = false; mouse = e.getX(); grab(second(mouse)); return; }
+                    pressed = e.getX(); aside = pressed - x(dragged.start); moved = false;
+                    free = Math.abs(x(dragged.start) - x(line())) > STICK; // one that is on the line already has to come off first
                     int i = rows.indexOf(dragged);
                     table.setRowSelectionInterval(i, i);
                 }
                 @Override public void mouseDragged(MouseEvent e) {
                     if (dragged == null) { if (held && (moved |= Math.abs(e.getX() - mouse) > 3)) { mouse = e.getX(); drag(second(inside(mouse))); } return; }
-                    shift(dragged, second(e.getX()));
+                    if (!moved && Math.abs(e.getX() - pressed) <= 3) return; // only a click so far
+                    moved = true;
+                    int to = e.getX() - aside;
+                    boolean on = Math.abs(to - x(line())) <= STICK;
+                    free |= !on;
+                    shift(dragged, on && free ? line() : second(to));
+                    note.setText(Math.abs(dragged.start - line()) < 0.0002 ? "The cut is on the line." : " ");
                     int i = rows.indexOf(dragged);
                     model.fireTableRowsUpdated(Math.max(0, i - 1), i);
                     edited = true;
                     Cutter.this.repaint();
                 }
-                @Override public void mouseReleased(MouseEvent e) { if (held) { held = false; drop(); return; } if (dragged == null) return; Row r = dragged; dragged = null; changed(r); go(r.start); }
-                @Override public void mouseMoved(MouseEvent e) { setCursor(Cursor.getPredefinedCursor(near && under(e) != null ? Cursor.E_RESIZE_CURSOR : Cursor.HAND_CURSOR)); }
+                @Override public void mouseReleased(MouseEvent e) { if (held) { held = false; drop(); return; } if (dragged == null) return; Row r = dragged; dragged = null; if (moved) { changed(r); refresh(); } else go(r.start); aim(false); } // the line stays where it is, unless the cut was only clicked
+                @Override public void mouseExited(MouseEvent e) { if (!near) hover(null); }
+                @Override public void mouseMoved(MouseEvent e) { if (!near) hover(e); setCursor(Cursor.getPredefinedCursor(near && under(e) != null ? Cursor.E_RESIZE_CURSOR : Cursor.HAND_CURSOR)); }
             };
             addMouseListener(m); addMouseMotionListener(m);
             if (near) addMouseWheelListener(e -> { if (!held && dragged == null && e.getWheelRotation() != 0) zoom(e.getWheelRotation() > 0 ? 1 : -1, e.getX()); });
         }
 
-        /** The comments under the mouse. */
-        @Override public String getToolTipText(MouseEvent e) {
-            if (near || chat.isEmpty() || !chatBox.isSelected()) return super.getToolTipText(e);
-            List<Comments.Note> l = Comments.near(chat, second(e.getX()), 5 * span() / Math.max(1, getWidth()));
-            if (l.isEmpty()) return super.getToolTipText(e);
-            StringBuilder b = new StringBuilder("<html><table width=320 cellspacing=0 cellpadding=2>");
-            for (Comments.Note n : l.subList(0, Math.min(5, l.size()))) b.append("<tr><td valign=top><b>").append(Timestamps.show(Math.floor(n.at()))).append("</b></td><td>").append(n.text().replace("&", "&amp;").replace("<", "&lt;")).append("</td></tr>");
-            if (l.size() > 5) b.append("<tr><td></td><td>and ").append(l.size() - 5).append(" more</td></tr>");
-            return b.append("</table></html>").toString();
-        }
-        @Override public Point getToolTipLocation(MouseEvent e) { return near || chat.isEmpty() ? null : new Point(e.getX() + 12, getHeight() + 4); }
+        /** The comments have their own way to show, which doesn't wait. */
+        @Override public String getToolTipText(MouseEvent e) { return lit.isEmpty() ? super.getToolTipText(e) : null; }
+
+        private static final int STICK = 8; // so many pixels from the line, a dragged cut jumps onto it
 
         double span() { return Math.max(1, near && length > ZOOM[zoom] ? ZOOM[zoom] : length); }
         double second(int x) { return Math.max(0, Math.min(length, left + span() * x / Math.max(1, getWidth()))); }
@@ -683,6 +907,7 @@ final class Cutter extends JDialog {
                 g.setColor(Ui.BG); g.fillOval(x - 4, h - 11, 9, 9);
                 g.setColor(Ui.CHAT); g.fillOval(x - 3, h - 10, 7, 7);
             }
+            if (!near && !lit.isEmpty()) { int x = x(lit.get(0).at()); g.setColor(Ui.BG); g.fillOval(x - 7, h - 15, 15, 15); g.setColor(Ui.CHAT); g.fillOval(x - 5, h - 13, 11, 11); }
             g.setColor(new Theme.Shade(0xD9480F, 0xFACC15));
             g.fillRect(x(at), 0, 2, h);
             g.setColor(Ui.LINE); g.drawRect(0, 0, w - 1, h - 1);

@@ -34,6 +34,8 @@ enum Glyph {
     PLAY("M 7 4 L 19 12 L 7 20 Z"),
     PAUSE("M 8 5 L 8 19 M 16 5 L 16 19"),
     STOP("R 5 5 14 14 2"),
+    PERSON("O 12 8 4 M 4 21 C 4 12 20 12 20 21"),
+    SNAP("M 4 4 L 4 20 M 20 12 L 9 12 M 13 8 L 9 12 L 13 16"),
     CUT("O 6 6 3 O 6 18 3 M 20 4 L 8.3 15.9 M 8.3 8.1 L 20 20 M 14.5 14.5 L 14.6 14.6");
 
     private static final Color OFF = new Theme.Shade(0x9698A8, 0x74778A);

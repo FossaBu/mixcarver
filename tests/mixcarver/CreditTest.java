@@ -1,0 +1,84 @@
+package mixcarver;
+
+import mixcarver.Model.*;
+import java.nio.file.*;
+import java.util.*;
+
+/** From a song to stems to loops, with the source kept all the way. Makes real stems if they are installed. Argument: an empty folder. */
+public final class CreditTest {
+    static int wrong;
+    static void check(String what, boolean ok, Object info) { System.out.println((ok ? "ok    " : "WRONG ") + what + (ok ? "" : ": " + info)); if (!ok) wrong++; }
+    static final String LINK = "https://example.org/song?id=1", FREE = "Creative Commons Attribution license (reuse allowed)";
+
+    static List<Path> cut(Path f, Path out, Exporter.Format format, double... at) throws Exception {
+        Item it = FileTest.read(f);
+        List<Mark> l = new ArrayList<>();
+        for (int i = 0; i < at.length; i++) l.add(new Mark(at[i], "Me", "Loop " + (i + 1)));
+        it.lists.put("By hand", l); it.use = "By hand"; it.cutChoice = true;
+        Exporter.Options o = new Exporter.Options(); o.outDir = out; o.format = format;
+        return Exporter.export(Source.files(), it, null, o, new HashSet<>(), x -> { }, (a, b) -> { }, () -> false).stream().map(Exporter.Saved::file).toList();
+    }
+
+    public static void main(String[] a) throws Exception {
+        Path dir = Files.createDirectories(Path.of(a[0]));
+        Credit.list = true;
+        String tail = " " + LINK;
+        for (String ext : List.of("flac", "wav", "mp3", "m4a", "ogg", "opus")) {
+            Path song = Files.createDirectories(dir.resolve(ext)).resolve("Some Band - Song (Drums)." + ext);
+            FileTest.ff("-f", "lavfi", "-i", "sine=f=300:d=20", "-metadata", "title=Song (Drums)", "-metadata", "artist=Some Band", "-metadata", "comment=" + LINK, "-metadata", (Set.of("wav", "m4a").contains(ext) ? "copyright=" : "license=") + FREE, song.toString());
+            List<Path> loops = cut(song, dir.resolve(ext), Exporter.Format.SAME, 0, 4.25, 8.5);
+            Item two = FileTest.read(loops.get(1));
+            check(ext + " a loop says where it is from", two.tags.getOrDefault("comment", "").equals("From \"Some Band - Song (Drums)\", 0:04.25 to 0:08.50." + tail), two.tags);
+            check(ext + " and its licence", FREE.equals(two.tags.getOrDefault("license", two.tags.get("copyright"))), two.tags);
+            check(ext + " its own name stays", two.title.equals("Loop 2") && two.artist.equals("Me"), two.title);
+            List<Path> again = cut(loops.get(1), dir.resolve(ext).resolve("again"), Exporter.Format.SAME, 0, 1.5);
+            Item piece = FileTest.read(again.get(1));
+            check(ext + " a piece of a loop names the song and the time in it", piece.tags.getOrDefault("comment", "").matches("\\QFrom \"Some Band - Song (Drums)\", 0:05.75 to 0:08.\\E(4|5|6)\\d\\Q." + tail + "\\E"), piece.tags);
+            String list = Files.readString(loops.get(0).resolveSibling("Sources.txt"));
+            check(ext + " list", list.contains(loops.get(2).getFileName().toString()) && list.contains("  Part: 0:04.25 to 0:08.5") && list.contains("  Link: " + LINK) && list.contains(FREE), list);
+        }
+        System.out.println(Files.readString(Files.walk(dir.resolve("flac")).filter(p -> p.endsWith("Sources.txt")).findFirst().get()));
+
+        // the list: entries are replaced and kept, and somebody else's file is left alone
+        Path d = Files.createDirectories(dir.resolve("list"));
+        Credit.write(d, Map.of("b.wav", new Credit.Origin("Old", 0, 0, null, null)), null); Credit.write(d, Map.of("a.wav", new Credit.Origin("A", 1, 2, null, null)), null); Credit.write(d, Map.of("B.wav", new Credit.Origin("New", 0, 0, null, null)), "drums");
+        String s = Files.readString(d.resolve("Sources.txt"));
+        check("replaced and kept", !s.contains("Old") && s.contains("New") && s.indexOf("a.wav") > 0 && s.indexOf("a.wav") < s.toLowerCase().indexOf("b.wav") && s.contains("Changed: drums"), s);
+        Path e = Files.createDirectories(dir.resolve("mine")); Files.writeString(e.resolve("Sources.txt"), "My own notes");
+        Credit.write(e, Map.of("a.wav", new Credit.Origin("A", 1, 2, null, null)), null);
+        check("somebody else's list is left alone", Files.readString(e.resolve("Sources.txt")).equals("My own notes") && Files.exists(e.resolve("Sources (Mixcarver).txt")), "");
+        check("other comments aren't links", Credit.link("ripped by me https://x.y") == null && LINK.equals(Credit.link(LINK)) && Credit.link(null) == null, "");
+        Credit.list = false;
+        cut(dir.resolve("mp3/Some Band - Song (Drums).mp3"), dir.resolve("off"), Exporter.Format.SAME, 0, 5);
+        check("no list unless wanted", Files.walk(dir.resolve("off")).noneMatch(p -> p.endsWith("Sources.txt")), "");
+        Credit.list = true;
+
+        if (Stems.installed()) for (Stems.Folders f : Stems.Folders.values()) {
+            Path song = Files.createDirectories(dir.resolve("stems " + f)).resolve("Some Band - Beat.mp3");
+            FileTest.ff("-f", "lavfi", "-i", "anoisesrc=d=8:a=0.3", "-metadata", "title=Beat", "-metadata", "artist=Some Band", "-metadata", "album=Beats", "-metadata", "comment=" + LINK, "-metadata", "license=" + FREE, song.toString());
+            Stems.Job j = new Stems.Job(song, new Stems.Recipe(Stems.Kind.FOUR, List.of("Drums"), Stems.Quality.NORMAL, Stems.Format.WAV), f, "");
+            Credit.list = true; // the window sets it to what was chosen last
+            check("nothing yet", Stems.files(j).isEmpty(), "");
+            Stems.split(List.of(j), true, x -> Stems.Choice.REPLACE, x -> { }, (x, y) -> { }, () -> false);
+            List<Path> l = Stems.files(j);
+            check(f + ": the drums are found: " + l, l.size() == 1 && Files.isRegularFile(l.get(0)), l);
+            Item drums = FileTest.read(l.get(0));
+            check("tags", LINK.equals(drums.tags.get("comment")) && FREE.equals(drums.tags.get("copyright")) && drums.title.equals("Beat (Drums)"), drums.tags);
+            String t = Files.readString(l.get(0).resolveSibling("Sources.txt"));
+            check("listed", t.contains("From: Some Band - Beat") && t.contains("drums only") && t.contains(LINK) && t.contains(FREE), t);
+            Item loop = FileTest.read(cut(l.get(0), dir.resolve("loops " + f), Exporter.Format.FLAC, 0, 2).get(1));
+            check("a loop of the drums", loop.tags.get("comment").startsWith("From \"Some Band - Beat (Drums)\", 0:02 to 0:0") && loop.tags.get("comment").endsWith(LINK), loop.tags);
+            if (f != Stems.Folders.ONE) continue;
+            LinksTest.ui(() -> { Theme.start(); LinksTest.app = new App(); LinksTest.app.start(List.of()); });
+            App app = LinksTest.app;
+            LinksTest.ui(() -> { app.stems.addBox.setSelected(false); app.listStems(List.of(j)); }); Thread.sleep(500);
+            check("not added unless wanted", app.files.items.isEmpty(), "");
+            LinksTest.ui(() -> { app.stems.addBox.setSelected(true); app.listStems(List.of(j)); app.listStems(List.of(j)); }); Thread.sleep(2500);
+            check("in the list once, unticked", app.files.items.size() == 1 && !app.files.items.get(0).checked && app.files.items.get(0).detailed && app.current == app.files, app.files.items.size());
+            LinksTest.shot(app.frame.getContentPane(), dir + "/app.png");
+        }
+        if (LinksTest.app != null) LinksTest.app.prefs.removeNode();
+        System.out.println(wrong == 0 ? "ALL FINE" : wrong + " WRONG");
+        System.exit(wrong);
+    }
+}

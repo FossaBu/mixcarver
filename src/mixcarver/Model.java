@@ -61,6 +61,7 @@ final class Model {
         volatile Path answer;     // what yt-dlp said about it, so a download doesn't have to ask YouTube again
         volatile long answered;
         String artist = "", title = "", album = "", year = "";
+        String license = "";      // of a link: what its page says about using it
         boolean edited;           // user changed something, so never skip it as "already saved"
         Boolean cutChoice;        // null = decide automatically
         volatile byte[] thumb, art;  // the site's picture, small and large, once loaded
@@ -92,8 +93,8 @@ final class Model {
             checked = file != null;
         }
 
-        /** Who made it: the channel behind a link, or the artist of a file. */
-        String by() { return file == null ? channel : artist; }
+        /** Who made it: the artist, often read from the title of the page, or else the channel behind the link. */
+        String by() { return file == null && (artist == null || artist.isBlank()) ? channel : artist; }
         /** What a mix is called: the title of its page, or a file's album tag, or else its title. */
         String mix() { return file == null ? rawTitle : !album.isBlank() ? album : title.isBlank() ? name : title; }
 
@@ -127,6 +128,8 @@ final class Model {
         String artist, title;
         boolean on = true;
         double fadeIn, fadeOut;    // seconds, 0 for none
+        double[] own;              // its own two fades, to go back to, while all tracks share the same ones. Otherwise null
+        int bars;                  // how many bars of 4 beats it is, 0 if nobody said so
         final Cover cover = new Cover();
         final Stems.Pick stems = new Stems.Pick();
         Mark(double start, String artist, String title) { this.start = start; this.artist = artist; this.title = title; }

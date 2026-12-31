@@ -179,7 +179,7 @@ public final class QueueTest {
         d.close(); d = open("d");
         check("and it goes on well", d.all().size() == 6 && d.damaged == 0);
         d.close();
-        b = Files.readAllBytes(log); b[b.length / 2] ^= 4; Files.write(log, b);
+        b = Files.readAllBytes(log); b[b.length / 2 + 40] ^= 4; Files.write(log, b); // inside a line, since the middle can be the end of one
         d = open("d");
         check("a broken line costs one song, and a copy is kept", d.all().size() == 5 && d.damaged == 1 && Files.exists(dir.resolve("d/queue-damaged.log")));
         d.close();

@@ -316,13 +316,14 @@ final class YouTube {
         }
     }
 
-    private static void details(Item it, Object o) throws InterruptedException, Trouble {
+    static void details(Item it, Object o) throws InterruptedException, Trouble {
         Site site = it.site();
         String state = nz(Json.str(o, "live_status"), "");
         if (state.equals("is_live") || o instanceof Map<?, ?> live && Boolean.TRUE.equals(live.get("is_live"))) throw Trouble.live(site);
         if (state.equals("is_upcoming")) throw Trouble.upcoming(site);
         it.rawTitle = nz(Json.str(o, "title"), it.rawTitle);
         it.channel = who(o, it.channel);
+        it.license = nz(Json.str(o, "license"), "").replaceAll("\\s+", " ").trim();
         if (it.page != null) otherSite(it, o);
         if (num(o, "duration") > 0) it.duration = num(o, "duration");
         if (!it.edited) {
@@ -341,7 +342,7 @@ final class YouTube {
             if (it.year.isEmpty() && up.length() >= 4) it.year = up.substring(0, 4);
         }
 
-        String who = it.channel;
+        String who = it.by();
         List<Mark> chapters = new ArrayList<>();
         List<Object> ch = list(o, "chapters");
         if (ch != null) for (Object c : ch) chapters.add(Timestamps.mark(num(c, "start_time"), nz(Json.str(c, "title"), ""), who, chapters.size() + 1));
@@ -401,7 +402,7 @@ final class YouTube {
         if (cs == null) return;
         List<Mark> best = List.of();
         for (Object c : cs) {
-            List<Mark> m = Timestamps.parse(Json.str(c, "text"), it.duration, it.channel);
+            List<Mark> m = Timestamps.parse(Json.str(c, "text"), it.duration, it.by());
             if (m.size() >= 3 && m.size() > best.size()) best = m;
         }
         if (!best.isEmpty()) { it.lists.put("Comment", best); it.use = "Comment"; }

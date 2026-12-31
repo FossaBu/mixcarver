@@ -207,6 +207,7 @@ final class QueueRun {
     private void finished(Queue.Entry e) {
         List<Path> all = q.playlist(e.batch);
         if (all == null) return;
+        if (Json.str(Json.obj(e.all, "opt"), "pack") != null) return;
         Source s = Queue.source(e, new Item());
         try { Exporter.m3u(Exporter.folder(options(Json.obj(e.all, "opt")), s).resolve(Exporter.safe(s.title, 90) + ".m3u8"), all); } catch (IOException ex) { h.log("Couldn't write the playlist file: " + ex.getMessage()); }
     }
@@ -217,6 +218,7 @@ final class QueueRun {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("dir", o.outDir.toString()); m.put("format", o.format.name()); m.put("art", o.art.name()); m.put("square", o.square); m.put("pattern", o.pattern);
         m.put("split", o.split); m.put("full", o.full); m.put("skip", o.skip); m.put("shift", o.shift); m.put("folders", Stems.folders.name());
+        if (o.pack != null) { m.put("pack", o.pack); m.put("sort", o.sort); }
         return m;
     }
 
@@ -224,6 +226,7 @@ final class QueueRun {
         Exporter.Options o = new Exporter.Options();
         o.outDir = Paths.get(Json.str(m, "dir")); o.format = Exporter.Format.valueOf(Json.str(m, "format")); o.art = Cover.Mode.valueOf(Json.str(m, "art"));
         o.square = Json.bool(m, "square"); o.pattern = Json.str(m, "pattern"); o.split = Json.bool(m, "split"); o.full = Json.bool(m, "full"); o.skip = Json.bool(m, "skip");
+        o.pack = Json.str(m, "pack"); o.sort = o.pack != null && Json.bool(m, "sort");
         o.shift = m.get("shift") instanceof Number n ? n.doubleValue() : 0;
         return o;
     }
@@ -235,6 +238,7 @@ final class QueueRun {
         int tracks = 0;
         if (cut) { for (Mark m : i.marks()) if (m.on) { tracks++; if (m.stems.on) on.add(m.stems); } } else if (i.stems.on) on.add(i.stems);
         String s = (cut ? "Cut into " + tracks + (tracks == 1 ? " track" : " tracks") + " · " : "") + o.format.label(i.file == null).replaceFirst(" \\(.*", "");
+        if (o.pack != null) s += " · pack: " + o.pack + (o.sort ? ", sorted" : "");
         if (!on.isEmpty()) s += " · stems" + (cut && on.size() < tracks ? " of " + on.size() : "") + ": " + on.get(0).recipe.kind();
         return s;
     }

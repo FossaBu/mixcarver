@@ -53,7 +53,7 @@ public final class FileTest {
             check(what + " #" + (i + 1) + " sound", Math.abs(a - HZ[i]) < 12 && Math.abs(z - HZ[i]) < 12, a + ".." + z + " not " + HZ[i]);
             check(what + " #" + (i + 1) + " tags", t.artist.equals("Artist " + i) && t.title.equals("Song " + i), t.artist + "|" + t.title);
             check(what + " #" + (i + 1) + " album", t.album.equals("Test = Mix; #1") && t.track.startsWith("" + (i + 1)) && "Techno".equals(t.tags.get("genre")), t.album + "|" + t.track + "|" + t.tags);
-            boolean pic = !Set.of("ogg", "opus").contains(Media.ext(out.get(i)));
+            boolean pic = !Set.of("ogg", "opus", "wav").contains(Media.ext(out.get(i)));
             check(what + " #" + (i + 1) + " cover", !pic || t.art != null, "none");
             check(what + " #" + (i + 1) + " no chapters", t.lists.isEmpty(), t.lists);
         }
@@ -105,7 +105,7 @@ public final class FileTest {
         var ex = java.util.concurrent.Executors.newFixedThreadPool(4);
         List<java.util.concurrent.Future<?>> fs = new ArrayList<>();
         for (Path x : mixes) fs.add(ex.submit(() -> { run(dir, x, Exporter.Format.SAME, Set.of("mp3", "m4a", "flac").contains(Media.ext(x))); return null; }));
-        for (Exporter.Format f : List.of(Exporter.Format.MP3_320, Exporter.Format.MP3_V0, Exporter.Format.FLAC)) fs.add(ex.submit(() -> { run(dir, mixes.get(f == Exporter.Format.FLAC ? 5 : 2), f, false); return null; }));
+        for (Exporter.Format f : List.of(Exporter.Format.MP3_320, Exporter.Format.MP3_V0, Exporter.Format.FLAC, Exporter.Format.WAV)) fs.add(ex.submit(() -> { run(dir, mixes.get(f == Exporter.Format.FLAC || f == Exporter.Format.WAV ? 5 : 2), f, false); return null; }));
         for (var f : fs) try { f.get(); } catch (Exception e) { bad++; e.getCause().printStackTrace(System.out); }
         ex.shutdown();
 

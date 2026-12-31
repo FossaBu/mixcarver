@@ -61,6 +61,28 @@ public final class CutterTest {
         WindowTest.ui(() -> { c.toggle(); c.table.setRowSelectionInterval(2, 2); c.remove(); });
     }
 
+    /** One track over and over, without a gap. */
+    static void loops(Cutter c) throws Exception {
+        double[] was = new double[2];
+        WindowTest.ui(() -> {
+            was[0] = c.rows.get(1).start; was[1] = c.rows.get(2).start;
+            c.rows.get(2).start = was[0] + 1.3; // a short one, as a drum loop would be
+            c.table.setRowSelectionInterval(1, 1); c.loopBox.doClick(); c.hear();
+        });
+        Thread.sleep(700);
+        double from = was[0], last = c.line(), far = 0; int rounds = 0; long t = System.nanoTime(); boolean in = true;
+        while (System.nanoTime() - t < 6_000_000_000L) { double now = c.line(); in &= now >= from - 0.02 && now <= from + 1.35; if (now < last - 0.5) { rounds++; far += 1.3; } far += now - last; last = now; Thread.sleep(5); }
+        WindowTest.check("still playing, inside the track", c.player.playing() + " " + in, "true true");
+        WindowTest.check("it went round", rounds >= 4 && rounds <= 5, true);
+        near("no gaps: seconds of sound in 6 seconds", far, 6, 0.12);
+        WindowTest.ui(() -> { c.rows.get(2).start = was[0] + 2; }); Thread.sleep(4000);
+        WindowTest.check("a cut moved meanwhile", c.player.playing() && c.line() >= from - 0.02 && c.line() <= from + 2.05, true);
+        WindowTest.ui(c::toggle); WindowTest.check("paused", c.player.playing(), false);
+        WindowTest.ui(c::toggle); Thread.sleep(300); WindowTest.check("play goes on with the loop", c.player.playing() && c.line() >= from && c.line() <= from + 2.05, true);
+        WindowTest.ui(() -> c.loopBox.doClick()); Thread.sleep(3200); WindowTest.check("off: it stops at the end", c.player.playing(), false); near("there", c.line(), from + 2, 0.02);
+        WindowTest.ui(() -> { c.rows.get(2).start = was[1]; c.go(0); });
+    }
+
     /** Fades of a track, of several, and of all of them. */
     static void fades(Cutter c) throws Exception {
         WindowTest.ui(() -> {
@@ -81,8 +103,11 @@ public final class CutterTest {
             c.table.setRowSelectionInterval(1, 1); c.everyBox.doClick(); WindowTest.check("all", c.model.getValueAt(0, 5) + "|" + c.model.getValueAt(2, 5), "in 2 s, out 3 s|in 2 s, out 3 s");
             c.table.setRowSelectionInterval(0, 0); c.outTime.setValue(5.0); WindowTest.check("shared while ticked", c.model.getValueAt(1, 5) + "|" + c.model.getValueAt(2, 5), "in 2 s, out 5 s|in 2 s, out 5 s");
             int n = c.rows.size(); c.go((s + e) / 2); c.cut(); int r = c.table.getSelectedRow(); WindowTest.check("a new cut shares them", c.rows.size() + " " + c.model.getValueAt(r, 5), n + 1 + " in 2 s, out 5 s"); c.remove();
-            c.table.setRowSelectionInterval(0, 0); c.outTime.setValue(3.0); c.everyBox.doClick(); WindowTest.check("unticking changes nothing", c.model.getValueAt(1, 5) + "|" + c.model.getValueAt(2, 5), "in 2 s, out 3 s|in 2 s, out 3 s");
-            c.table.setRowSelectionInterval(0, 0); c.inBox.doClick(); c.outBox.doClick(); WindowTest.check("off again", c.model.getValueAt(0, 5), "");
+            c.table.setRowSelectionInterval(0, 0); c.outTime.setValue(3.0); c.everyBox.doClick(); WindowTest.check("each has its own back", c.model.getValueAt(0, 5) + "|" + c.model.getValueAt(1, 5) + "|" + c.model.getValueAt(2, 5) + "|" + c.outTime.getValue(), "out 3 s|in 2 s, out 3 s||3.0");
+            c.table.setRowSelectionInterval(1, 1); c.outTime.setValue(4.0); WindowTest.check("alone again", c.model.getValueAt(0, 5) + "|" + c.model.getValueAt(1, 5), "out 3 s|in 2 s, out 4 s"); c.everyBox.doClick(); c.go((s + e) / 2); c.cut(); int fresh = c.table.getSelectedRow();
+            c.everyBox.doClick(); WindowTest.check("one cut meanwhile has none", c.model.getValueAt(fresh, 5) + "|" + c.model.getValueAt(fresh - 1, 5) + "|" + c.model.getValueAt(0, 5), "|in 2 s, out 4 s|out 3 s"); c.table.setRowSelectionInterval(fresh, fresh); c.remove();
+            c.table.setRowSelectionInterval(1, 1); c.outTime.setValue(3.0); c.everyBox.doClick(); c.everyBox.doClick(); c.table.setRowSelectionInterval(2, 2); c.outTime.setValue(3.0); c.outBox.doClick();
+            c.table.setRowSelectionInterval(0, 0); c.outBox.doClick(); WindowTest.check("off again", c.model.getValueAt(0, 5), "");
             WindowTest.check("one by one again", c.model.getValueAt(1, 5), "in 2 s, out 3 s");
             WindowTest.check("no fade out to play", c.fadeBtn.isEnabled(), false); c.table.setRowSelectionInterval(1, 1);
             for (double f : new double[]{1, 3, 8}) { c.outTime.setValue(f); c.fadeBtn.doClick(); near("starts before a fade of " + f, c.player.at(), e - f - 2, 0.3); }
@@ -119,7 +144,16 @@ public final class CutterTest {
         WindowTest.ui(() -> { c.go(125); c.table.setRowSelectionInterval(1, 1); });
         Thread.sleep(200); WindowTest.shot(c.getContentPane(), "cutter");
         WindowTest.ui(() -> { int x = c.close.x(108), to = c.close.x(115); mouse(c.close, 501, x); mouse(c.close, 506, x + 5); mouse(c.close, 506, to); mouse(c.close, 502, to); near("dragged", c.rows.get(1).start, 115, 0.2); });
-        scrub(c); fades(c); playing(c);
+        // a cut jumps onto the line when it comes close, and the line stays where it is
+        WindowTest.ui(() -> {
+            double was = c.rows.get(1).start; c.go(117.1234); int line = c.close.x(117.1234), from = c.close.x(was);
+            mouse(c.close, 501, from); mouse(c.close, 506, from + 8); mouse(c.close, 506, line - 20); near("not from afar", c.rows.get(1).start, c.close.second(line - 20), 0.001);
+            mouse(c.close, 506, line - 6); near("onto the line", c.rows.get(1).start, 117.1234, 0.0001); mouse(c.close, 502, line - 6); near("stays there", c.rows.get(1).start, 117.1234, 0.0001); near("the line too", c.line(), 117.1234, 0.0001);
+            c.close.dispatchEvent(new java.awt.event.MouseEvent(c.close, 501, 0, 16, line + 7, 5, 1, false, 1)); mouse(c.close, 506, line + 12); near("not stuck to it", c.rows.get(1).start, c.close.second(line + 5), 0.001); mouse(c.close, 506, line + 37); mouse(c.close, 506, line + 11); near("and back on", c.rows.get(1).start, 117.1234, 0.0001); mouse(c.close, 506, line + 60); mouse(c.close, 502, line + 60); near("line unmoved", c.line(), 117.1234, 0.0001);
+            near("by its number, without a jump", c.rows.get(1).start, c.close.second(line + 53), 0.001);
+            int there = c.close.x(c.rows.get(1).start); mouse(c.close, 501, there); mouse(c.close, 502, there); near("a click goes to the cut", c.line(), c.rows.get(1).start, 0.0001);
+        });
+        scrub(c); fades(c); loops(c); playing(c);
         WindowTest.ui(() -> { c.go(699.5); c.cut(); WindowTest.check("not at the end", c.rows.size(), 3); c.accept(); });
         WindowTest.until("closed", 5, () -> open() == null);
         List<Mark> ms = app.item.marks();
