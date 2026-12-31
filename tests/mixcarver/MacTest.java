@@ -14,6 +14,7 @@ public final class MacTest {
     static int bad;
 
     public static void main(String[] a) throws Exception {
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> { e.printStackTrace(); System.exit(1); }); // the open windows would keep it running
         Path shots = Files.createDirectories(Path.of(a[0]));
         for (boolean dark : new boolean[]{true, false}) look(shots, dark);
         try (AutoCloseable w = Os.awake()) { Thread.sleep(700); ok("the Mac is kept awake", ProcessHandle.current().children().anyMatch(p -> p.info().command().orElse("").endsWith("caffeinate"))); }
@@ -137,6 +138,7 @@ public final class MacTest {
     }
 
     static void look(Path shots, boolean dark) throws Exception {
+        System.setProperty("mixcarver.queue", Files.createTempDirectory("mixcarver-queue").toString()); // the window before this one still has its own open
         Theme.prefs().putBoolean("dark", dark);
         Os.start(dark); Theme.start();
         App[] app = {null};

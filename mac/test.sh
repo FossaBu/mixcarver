@@ -10,8 +10,8 @@ JAVA=build/mac/Mixcarver.app/Contents/runtime/Contents/Home/bin/java
 [ -x "$JAVA" ] || JAVA="$JDK/bin/java"
 HOME_=$PWD/build/mac/home; W=$PWD/build/mac/work; SHOTS=$PWD/build/mac/shots
 bad=0
-# each test gets its own settings, so that none sees what another chose
-t() { local name=$1; shift; echo "== $name"; "$JAVA" -Dstdout.encoding=UTF-8 -Dmixcarver.home="$HOME_" -Dmixcarver.settings="mixcarver-test-$name" -cp build/t "$@" || { echo "FAILED: $name"; return 1; }; }
+# each test gets its own settings and queue, so that none sees what another chose, and is ended if it hangs
+t() { local name=$1; shift; echo "== $name"; perl -e 'alarm shift; exec @ARGV or exit 127' 900 "$JAVA" -Dstdout.encoding=UTF-8 -Dmixcarver.home="$HOME_" -Dmixcarver.settings="mixcarver-test-$name" -Dmixcarver.queue="$W/queue-$name" -cp build/t "$@" || { echo "FAILED: $name"; return 1; }; }
 t SelfTest mixcarver.SelfTest || bad=1
 t MacTest mixcarver.MacTest "$SHOTS" || bad=1
 "$HOME_/tools/ffmpeg" -loglevel error -y -f lavfi -i anoisesrc=d=1391:c=pink:a=0.2 "$W/noise.mp3"
