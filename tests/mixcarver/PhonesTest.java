@@ -67,7 +67,7 @@ public class PhonesTest {
             try (Socket s = called(u, d, key)) {
                 Line l = Wire.open(s, key, true); l.hear();
                 java.nio.file.Path f = Tools.HOME.resolve("noise.wav");
-                Tools.run(java.util.List.of(Tools.need("ffmpeg").toString(), "-loglevel", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=1500:c=pink:a=0.2", "-ac", "2", "-ar", "44100", f.toString()), x -> { }, () -> false);
+                Tools.run(java.util.List.of(Tools.need("ffmpeg").toString(), "-loglevel", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=d=300:c=pink:a=0.2", "-ac", "2", "-ar", "44100", f.toString()), x -> { }, () -> false);
                 long n = java.nio.file.Files.size(f);
                 ended = null;
                 l.say("song", true, "name", "Silent", "kind", "BEST", "parts", java.util.List.of("Vocals"), "quality", "MAX", "size", n); l.hear(); l.send(f, n, x -> { }, () -> false);
