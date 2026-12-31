@@ -1,6 +1,36 @@
 **This is an experimental version for Macs with an Apple chip (M1 or newer) and macOS 14 or newer.** It has passed automatic tests on GitHub's virtual Macs, but hasn't been tried by a person on a real one yet. For Windows, use the release marked *Latest*.
 
-It does what Mixcarver 2.5.0 for Windows does: save songs and playlists from links, cut long mixes into tracks, and split songs into stems.
+It does what Mixcarver 2.6.0 for Windows does: save songs and playlists from links, cut long mixes into tracks, and split songs into stems.
+
+### New since 2.5.0 beta 2
+
+**Cut loops and hits**
+- **Snap line to hit** in *Listen and cut* moves the play line to the start of the nearest drum hit, ready for **Cut here**. It can move a cut you already made too
+- Drag a cut close to the play line and it jumps onto it. Dragging a cut no longer moves the play line
+- **Loop** repeats the selected track without a gap
+- Cuts can be as close as 0.05 seconds, so you can cut single hits
+- Choose how many **Bars** a loop is, and its tempo goes into the file name, such as `Loop 92 BPM 2 bars.wav`
+
+**Sample packs**
+- Tick **Sample pack** to collect sounds from many songs in one folder, with short names
+- **Sort into folders** sorts them by drums, bass, vocals and so on, with loops and single hits apart
+- **WAV** (24-bit) is a new format, and cuts saved as WAV or FLAC are exact
+
+**Know where each sound came from**
+- A piece you cut from a file names its song, times and link in its tags
+- Every sample pack gets a `Sources.txt` with the same, and the licence if the song's page names one. Tick **List sources** to get one for other files and stems too
+
+**Fades**
+- Fades can be as short as 1 ms, which stops clicks in loops
+- **Same for every track** now really is a switch: untick it, and every track gets its own fades back
+
+**Artist names**
+- **Set artist…** gives all tracks, or only the selected ones, the same artist. It is under the tracks and in *Listen and cut*
+- Tracks without an artist now start with the one in the page's title instead of the uploader's name
+
+**Smaller changes**
+- Point at a comment's dot in *Listen and cut* and its text shows at once
+- **Add to list when done** puts finished stems in your list, so you can go on with them right away
 
 ### New since 2.5.0 beta 1
 
@@ -42,7 +72,7 @@ It does what Mixcarver 2.5.0 for Windows does: save songs and playlists from lin
 - The **Listen and cut** button is easier to spot, and opens every song zoomed to 20 seconds
 - Right-click a song and choose **Open source page** to see its page in your browser
 
-**Most useful to try on a real Mac:** the queue, the sound in *Listen and cut*, both stem engines, and pairing an Android phone if you have one.
+**Most useful to try on a real Mac:** cutting and looping in *Listen and cut* and how it sounds, the queue, both stem engines, and pairing an Android phone if you have one.
 
 **Stems on Apple chips**
 - Stems run on the graphics part of the chip, through Metal

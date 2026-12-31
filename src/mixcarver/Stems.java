@@ -335,7 +335,7 @@ final class Stems {
     enum Choice { REPLACE, SEPARATE, SKIP }
 
     private static final String UNKNOWN = Kind.FOUR.model + " " + Quality.NORMAL.name(); // stems from before notes were kept
-    private static final List<String> NAMES = List.of("Vocals", "Instrumental", "Drums", "Bass", "Other", "Guitar", "Piano");
+    static final List<String> NAMES = List.of("Vocals", "Instrumental", "Drums", "Bass", "Other", "Guitar", "Piano");
 
     /** "htdemucs_ft MAX" -> "Best model, Maximum quality": used for folder names and in the question to the user. */
     static String describe(String made) {
@@ -689,7 +689,27 @@ final class Stems {
         Set<Path> sheets = new HashSet<>();
         for (Job j : jobs) if (j.folders == Folders.STEM) for (String p : j.recipe.parts)
             if (sheets.add(target(j, p))) try { sheet(j, p, ffmpeg, cancel); } catch (IOException e) { log.accept("  Couldn't write a cue sheet: " + e.getMessage()); }
+        if (Credit.list) for (Job j : jobs) try { sources(j, ffmpeg, cancel); } catch (IOException e) { log.accept("  Couldn't list the sources: " + e.getMessage()); }
         return made;
+    }
+
+    /** The finished stems of a song that were made with these settings. */
+    static List<Path> files(Job j) {
+        if (!made(j)) return List.of();
+        String a = j.folders == Folders.STEM ? placed(j) : null;
+        Job x = a == null ? j : new Job(j.song, j.recipe, j.folders, a);
+        return x.recipe.parts.stream().map(p -> target(x, p).resolve(x.file(p))).toList();
+    }
+
+    private static void sources(Job j, String ffmpeg, BooleanSupplier cancel) throws IOException, InterruptedException {
+        List<Path> files = files(j);
+        if (files.isEmpty() || cancel.getAsBoolean()) return;
+        List<String> text = new ArrayList<>();
+        Tools.run(List.of(ffmpeg, "-loglevel", "error", "-nostdin", "-i", j.song.toString(), "-map_chapters", "-1", "-f", "ffmetadata", "pipe:1"), text::add, cancel);
+        Map<String, String> tags = new LinkedHashMap<>();
+        Media.metadata(text, tags, new ArrayList<>());
+        Credit.Origin o = Credit.of(tags, tags.getOrDefault("artist", ""), tags.getOrDefault("title", j.name()), 0, 0);
+        for (int i = 0; i < files.size(); i++) Credit.write(files.get(i).getParent(), Map.of(files.get(i).getFileName().toString(), o), j.recipe.parts.get(i).toLowerCase(Locale.ROOT) + " only, separated with Demucs");
     }
 
     /** Converts the parts the user wants, with the song's tags, and moves them into place. */
@@ -700,8 +720,8 @@ final class Stems {
         Map<String, Path> to = new HashMap<>();
         for (String p : j.recipe.parts) to.put(p, target(j, p)); // before anything changes in there
         for (String part : j.recipe.parts) {
-            Files.writeString(tags, text.replaceFirst("(?m)^(title=.*)$", "$1 (" + part + ")"));
             Format f = j.recipe.format;
+            Files.writeString(tags, Credit.fit(text.replaceFirst("(?m)^(title=.*)$", "$1 (" + part + ")"), f.ext));
             Path wav = from.resolve((part.equals("Instrumental") ? "no_vocals" : part.toLowerCase(Locale.ROOT)) + ".wav"), out = tmp.resolve("part." + f.ext);
             List<String> c = new ArrayList<>(List.of(ffmpeg, "-loglevel", "error", "-nostdin", "-y", "-i", wav.toString(), "-f", "ffmetadata", "-i", tags.toString(), "-map", "0:a:0", "-map_metadata", "1"));
             c.addAll(f.args);

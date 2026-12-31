@@ -91,6 +91,7 @@ final class Session {
             m.put("id", i.id); m.put("page", i.page); m.put("rawTitle", i.rawTitle); m.put("channel", i.channel); m.put("thumbUrl", i.thumbUrl); m.put("artUrl", i.artUrl);
             m.put("preview", i.preview); m.put("previewOk", i.previewOk); m.put("locked", i.locked); m.put("duration", i.duration); m.put("index", i.index);
             m.put("detailed", i.detailed);
+            if (!i.license.isBlank()) m.put("license", i.license);
         }
         m.put("checked", i.checked);
         if (i.file == null || i.detailed) {
@@ -98,20 +99,22 @@ final class Session {
             m.put("edited", i.edited); m.put("cut", i.cutChoice); m.put("use", i.use); m.put("savedLook", i.savedLook);
             look(m, i.cover, i.stems, pics);
             Map<String, Object> lists = new LinkedHashMap<>();
-            if (i.detailed) i.lists.forEach((k, v) -> lists.put(k, v.stream().map(x -> mark(x, x.start, x.artist, x.title, x.fadeIn, x.fadeOut, pics)).toList()));
+            if (i.detailed) i.lists.forEach((k, v) -> lists.put(k, v.stream().map(x -> mark(x, x.start, x.artist, x.title, x.fadeIn, x.fadeOut, x.own, x.bars, pics)).toList()));
             m.put("lists", lists);
             if (!i.tracklist.isEmpty()) m.put("tracklist", i.tracklist);
-            if (draft != null && draft.size() > 1) m.put("draft", draft.stream().map(r -> mark(r.from, r.start, r.artist, r.title, r.fadeIn, r.fadeOut, pics)).toList());
+            if (draft != null && draft.size() > 1) m.put("draft", draft.stream().map(r -> mark(r.from, r.start, r.artist, r.title, r.fadeIn, r.fadeOut, r.own, r.bars, pics)).toList());
         }
         return m;
     }
 
     /** from may be null: a cut made just now. */
-    private static Map<String, Object> mark(Mark from, double start, String artist, String title, double fadeIn, double fadeOut, Map<String, byte[]> pics) {
+    private static Map<String, Object> mark(Mark from, double start, String artist, String title, double fadeIn, double fadeOut, double[] own, int bars, Map<String, byte[]> pics) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("start", start); m.put("artist", artist); m.put("title", title);
         if (fadeIn > 0) m.put("fadeIn", fadeIn);
         if (fadeOut > 0) m.put("fadeOut", fadeOut);
+        if (own != null) { m.put("shared", true); if (own[0] > 0) m.put("ownIn", own[0]); if (own[1] > 0) m.put("ownOut", own[1]); }
+        if (bars > 0) m.put("bars", bars);
         if (from != null) { if (!from.on) m.put("off", true); look(m, from.cover, from.stems, pics); }
         return m;
     }
@@ -178,7 +181,7 @@ final class Session {
     }
 
     private void apply(Item i, Map<String, Object> m) {
-        i.artist = or(Json.str(m, "artist"), ""); i.title = or(Json.str(m, "title"), ""); i.album = or(Json.str(m, "album"), ""); i.year = or(Json.str(m, "year"), "");
+        i.artist = or(Json.str(m, "artist"), ""); i.title = or(Json.str(m, "title"), ""); i.album = or(Json.str(m, "album"), ""); i.year = or(Json.str(m, "year"), ""); i.license = or(Json.str(m, "license"), "");
         i.edited = Json.bool(m, "edited"); i.cutChoice = m.get("cut") instanceof Boolean b ? b : null; i.savedLook = Json.str(m, "savedLook");
         look(m, i.cover, i.stems);
         i.lists.clear();
@@ -196,7 +199,8 @@ final class Session {
         for (Map<String, Object> m : maps(o)) {
             Mark k = new Mark(num(m, "start"), or(Json.str(m, "artist"), ""), or(Json.str(m, "title"), ""));
             k.on = !Json.bool(m, "off");
-            k.fadeIn = num(m, "fadeIn"); k.fadeOut = num(m, "fadeOut");
+            k.fadeIn = num(m, "fadeIn"); k.fadeOut = num(m, "fadeOut"); k.bars = (int) num(m, "bars");
+            if (Json.bool(m, "shared")) k.own = new double[]{num(m, "ownIn"), num(m, "ownOut")};
             look(m, k.cover, k.stems);
             out.add(k);
         }

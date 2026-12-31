@@ -11,6 +11,8 @@ public final class CommentsTest {
     static void check(String what, boolean ok) { System.out.println((ok ? "ok    " : "WRONG ") + what); if (!ok) wrong++; }
     static Map<String, Object> c(String text, Object at) { Map<String, Object> m = new HashMap<>(); m.put("text", text); m.put("author", "Somebody"); if (at != null) m.put("start_time", at); return m; }
 
+    static void at(java.awt.Component c, int x, int what) { c.dispatchEvent(new MouseEvent(c, what, System.currentTimeMillis(), 0, x, 40, 0, false)); }
+
     public static void main(String[] a) throws Exception {
         List<Comments.Note> l = Comments.from(List.of(c("What a drop", 481.015), c("@someone: track id?", 12.5), c("What a drop", 481.4), c("23:39 when he bumps the set", null), c("1:02:03 wow", null),
                 c("1:10 A\n1:30 B\n6:15 C", null), c("no time here", null), c("from 0:00 on", null), c("late", 9999.0), c("23:30-23:50 legendary", null), c("  ", 3.0), c("<b>x</b> & " + "y".repeat(400), 5.0)), 4000);
@@ -30,18 +32,21 @@ public final class CommentsTest {
             javax.swing.SwingUtilities.invokeLater(() -> c[0].ask()); Thread.sleep(1500);
             LinksTest.ui(() -> {
                 check("hidden without any", !c[0].chatBox.isVisible());
-                List<Comments.Note> x = new ArrayList<>(l); Random r = new Random(3); for (int i = 0; i < 60; i++) x.add(new Comments.Note(r.nextDouble() * 1391, "Nice " + i)); x.sort(Comparator.comparingDouble(Comments.Note::at)); x.removeIf(n -> n.at() > 1391);
+                List<Comments.Note> x = new ArrayList<>(l); Random r = new Random(3); for (int i = 0; i < 60; i++) x.add(new Comments.Note(r.nextDouble() * 1391, i % 2 == 0 ? "Nice " + i : "This is the part where the crowd goes completely wild, and it still gives me chills every single time " + i)); x.sort(Comparator.comparingDouble(Comments.Note::at)); x.removeIf(n -> n.at() > 1391);
                 c[0].chat(x);
                 int at = c[0].whole.x(481.015);
-                MouseEvent e = new MouseEvent(c[0].whole, MouseEvent.MOUSE_MOVED, 0, 0, at, 40, 0, false);
-                String tip = c[0].whole.getToolTipText(e);
-                check("hover: " + tip, tip.contains("What a drop") && tip.contains("8:01"));
-                check("not on the lower picture", !c[0].close.getToolTipText(e).contains("What a drop"));
+                at(c[0].whole, at + 8, MouseEvent.MOUSE_MOVED);
+                String tip = c[0].said();
+                check("at once, and near the dot: " + tip, tip != null && tip.contains("What a drop") && tip.contains("8:01") && c[0].whole.getToolTipText(new MouseEvent(c[0].whole, 0, 0, 0, at, 40, 0, false)) == null);
+                at(c[0].whole, at, MouseEvent.MOUSE_EXITED); check("gone again", c[0].said() == null);
+                at(c[0].close, at, MouseEvent.MOUSE_MOVED); check("not on the lower picture", c[0].said() == null);
+                at(c[0].whole, at, MouseEvent.MOUSE_MOVED);
                 check("never a cut", c[0].rows.size() == 2);
             });
             Thread.sleep(200);
-            LinksTest.shot(c[0].getContentPane(), a[1] + "/chat-" + dark + ".png");
-            LinksTest.ui(() -> { c[0].chatBox.doClick(); check("can be hidden", !c[0].whole.getToolTipText(new MouseEvent(c[0].whole, 0, 0, 0, c[0].whole.x(481), 40, 0, false)).contains("drop")); c[0].chatBox.doClick(); c[0].cancel(); });
+            LinksTest.shot(c[0].getRootPane(), a[1] + "/chat-" + dark + ".png");
+            LinksTest.ui(() -> { at(c[0].whole, c[0].whole.x(481), MouseEvent.MOUSE_MOVED); c[0].chatBox.doClick(); check("can be hidden", c[0].said() == null);
+                at(c[0].whole, c[0].whole.x(481), MouseEvent.MOUSE_MOVED); check("and stay hidden", c[0].said() == null); c[0].chatBox.doClick();c[0].cancel(); });
         }
         if (a.length > 2) for (String u : List.of("https://soundcloud.com/kerri-chandler/boiler-room-mix")) {
             Source s = YouTube.source(u); YouTube.load(s); Item i = s.items.get(0);

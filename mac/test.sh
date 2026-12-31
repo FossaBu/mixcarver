@@ -21,6 +21,9 @@ t PhonesTest -Dwire.local=true mixcarver.PhonesTest > "$W/phones.txt" 2>&1 & p=$
 t TracklistTest mixcarver.TracklistTest || bad=1
 t SiftTest -Dmixcarver.session="$W/s1" mixcarver.SiftTest "$SHOTS" || bad=1
 t CommentsTest -Dmixcarver.session="$W/s2" mixcarver.CommentsTest "$W/noise.mp3" "$SHOTS" || bad=1
+t CreditTest mixcarver.CreditTest "$W/credit" || bad=1
+t PackTest mixcarver.PackTest "$W/pack" || bad=1
+t ArtistTest -Dmixcarver.session="$W/s3" mixcarver.ArtistTest "$W/noise.mp3" "$SHOTS" || bad=1
 t MeasureTest mixcarver.MeasureTest "$W/measure" || bad=1
 t LibraryTest -Dmixcarver.library="$W/library/lib" mixcarver.LibraryTest "$HOME_/song" "$W/library" || bad=1
 wait $q || bad=1; cat "$W/queue.txt"

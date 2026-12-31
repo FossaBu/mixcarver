@@ -49,7 +49,7 @@ final class Tracklist {
             if (song.isEmpty()) song = tidy(Json.str(o, "chapter"));
             boolean none = song.isEmpty() || song.equals("UNKNOWN");
             known |= !none;
-            Mark k = new Mark(0, none || artist.isEmpty() ? it.channel : artist, none ? "Unknown" : song);
+            Mark k = new Mark(0, none || artist.isEmpty() ? it.by() : artist, none ? "Unknown" : song);
             names.add(none ? "Unknown" : artist.isEmpty() ? song : artist + " - " + song);
             if (!(m.get("startSeconds") instanceof Number s)) { all = false; continue; }
             k.start = s.doubleValue();

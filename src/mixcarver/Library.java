@@ -48,7 +48,7 @@ final class Library {
             Map<String, String> t = tags(tags);
             m.about.put("id", id); m.about.put("engine", engine); m.about.put("model", model); m.about.put("shifts", shifts); m.about.put("measured", System.currentTimeMillis());
             for (String k : List.of("title", "artist", "album", "track", "date")) if (t.containsKey(k)) m.about.put(k, t.get(k));
-            String link = t.getOrDefault("comment", ""); if (link.matches("https?://\\S+")) m.about.put("link", link);
+            String link = Credit.link(t.get("comment")); if (link != null) m.about.put("link", link);
             if (Files.exists(to)) try { if (Measure.unpack(Files.readAllBytes(to)).parts.size() > stems.size()) return; } catch (IOException ignored) { } // more stems tell more
             Files.createDirectories(to.getParent());
             Path tmp = Files.createTempFile(to.getParent(), "new-", ".tmp");
