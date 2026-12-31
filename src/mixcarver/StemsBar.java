@@ -56,6 +56,7 @@ final class StemsBar extends JPanel {
         on.addActionListener(e -> { if (filling) return; set(picks, on.isSelected()); host.stemsChanged(); if (on.isSelected()) later(false); });
         kind.addActionListener(e -> { if (filling) return; fill(((Kind) kind.getSelectedItem()).parts); changed(); later(false); });
         quality.addActionListener(e -> { if (filling) return; changed(); later(true); }); format.addActionListener(e -> changed());
+        Library.on = () -> prefs.getBoolean("measure", false);
         folders.setMaximumSize(new Dimension(130, 28));
         Stems.folders = (Stems.Folders) folders.getSelectedItem();
         folders.setToolTipText("<html>How stems are arranged in the Stems folder.<br><b>One folder:</b> all together, so an album stays in one place.<br><b>Folder per song:</b> each song gets its own."
@@ -286,11 +287,15 @@ final class StemsBar extends JPanel {
             }, "hardware").start();
         });
         install.addActionListener(e -> { d.dispose(); host.installStems(); });
+        JCheckBox measure = Ui.check("Measure songs for the planned player app", prefs.getBoolean("measure", false));
+        measure.setToolTipText("<html>Notes how the stems sound while a song is split: rhythm, notes, tone and loudness.<br>A player that is planned for later can use this to find songs that share something you like.<br>"
+                + "Adds 2 to 3 seconds and about 150 KB a song. It is only kept on this computer, in " + esc(Library.DIR.toString()) + ".</html>");
+        measure.addActionListener(e -> prefs.putBoolean("measure", measure.isSelected()));
         JPanel p = new JPanel();
         p.setBackground(Ui.CARD);
         p.setBorder(new EmptyBorder(16, 18, 14, 18));
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
-        for (JComponent c : List.of(text, auto, mlx, cpu, Ui.row(rescan, install, Box.createHorizontalGlue(), close))) { if (c == mlx && !mlx.isVisible()) continue; c.setAlignmentX(0); p.add(c); p.add(Box.createVerticalStrut(8)); }
+        for (JComponent c : List.of(text, auto, mlx, cpu, measure, Ui.row(rescan, install, Box.createHorizontalGlue(), close))) { if (c == mlx && !mlx.isVisible()) continue; c.setAlignmentX(0); p.add(c); p.add(Box.createVerticalStrut(8)); }
         d.setContentPane(p);
         d.getRootPane().registerKeyboardAction(e -> d.dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
         show.run();
@@ -360,6 +365,12 @@ final class StemsBar extends JPanel {
             host.log("  STEMS FAILED: " + ex.getMessage());
             return -1;
         }
+    }
+
+    /** For the queue, which may run at night: nothing is asked. Stems that were made with other settings are kept, in a folder of their own. */
+    void quietly(List<Job> jobs, boolean skip) throws java.io.IOException, InterruptedException {
+        if (!Stems.installed()) { host.log("Installing the stems add-on"); Stems.install(host::status, host.cancel()); }
+        Stems.split(jobs, skip, l -> Stems.Choice.SEPARATE, host::log, host::status, host.cancel());
     }
 
     /** Called on the working thread; shows the question and waits for the answer. */

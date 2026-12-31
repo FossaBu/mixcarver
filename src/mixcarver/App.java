@@ -52,7 +52,9 @@ public final class App extends Ui implements StemsBar.Host {
     JComboBox<String> useBox;
     final SongModel songModel = new SongModel();
     Grid songs;
-    JButton listenBtn, pasteBtn, moreBtn, addBtn, delBtn, allBtn, artBtn, allSongsBtn;
+    JTextField siftBox;
+    private String unsifted = " "; // what the line under the list said before searching in it
+    JButton tracksBtn, listenBtn, pasteBtn, moreBtn, addBtn, delBtn, allBtn, artBtn, allSongsBtn;
     JMenuItem swapItem;
     StemsBar stems;
 
@@ -69,6 +71,10 @@ public final class App extends Ui implements StemsBar.Host {
     JComboBox<Cover.Mode> artBox;
     JComboBox<String> patternBox;
     JSpinner shift;
+    Queue queue;                // null if it can't be used
+    QueueBox queueBox;
+    volatile QueueRun queueRun; // while it runs
+    JButton waitBtn, queueBtn;
     JButton downloadBtn, cancelBtn, engineBtn, logBtn;
     JProgressBar progress;
     JLabel progressLabel;
@@ -145,6 +151,7 @@ public final class App extends Ui implements StemsBar.Host {
             public void log(String m) { App.this.log(m); }
             public void status(String t, double f) { App.this.status(t, f); }
         }, prefs.getBoolean("phones", false));
+        openQueue();
         restore();
         if (current == null) showSource(null);
         List<Path> paths = new ArrayList<>();
@@ -250,7 +257,7 @@ public final class App extends Ui implements StemsBar.Host {
             all.add(Session.source(s, cutter == null ? null : cutter.item, cutter == null ? null : cutter.draft(), pics));
         }
         m.put("version", 1); m.put("closed", closed);
-        m.put("current", at); m.put("selected", Arrays.stream(items.getSelectedRows()).boxed().toList());
+        m.put("current", at); m.put("selected", chosen.stream().map(itemModel.all::indexOf).filter(i -> i >= 0).toList());
         m.put("shift", ((Number) shift.getValue()).doubleValue());
         // The options are kept in the settings. Here they only make a change of them count as one.
         m.put("options", outDir.getText() + "|" + formatBox.getSelectedItem() + "|" + squareBox.isSelected() + "|" + mode() + "|" + patternBox.getSelectedItem() + "|" + splitBox.isSelected() + "|" + fullBox.isSelected() + "|" + skipBox.isSelected() + "|" + stems.recipe());
@@ -411,14 +418,25 @@ public final class App extends Ui implements StemsBar.Host {
         itemModel.addTableModelListener(e -> {
             updateButtons();
             if (allSongsBtn != null) allSongsBtn.setVisible(itemModel.rows.size() > 1);
-            if (itemStatus != null && itemStatus.getText().equals(ONE_TICKED) && itemModel.rows.stream().filter(i -> i.checked).count() != 1) itemStatus.setText(itemModel.rows.size() + " songs");
+            if (itemStatus != null && itemStatus.getText().equals(ONE_TICKED) && itemModel.all.stream().filter(i -> i.checked).count() != 1) itemStatus.setText(itemModel.all.size() + " songs");
         });
-        JButton only = small("Only selected", e -> { Set<Item> k = new HashSet<>(chosen); if (!k.isEmpty()) itemModel.tick(k::contains); });
+        JButton only = small("Only selected", e -> { Set<Item> k = new HashSet<>(chosen); if (!k.isEmpty()) { for (Item i : itemModel.all) itemModel.check(i, k.contains(i)); itemModel.tick(k::contains); sifted(); } });
         only.setToolTipText("Tick the selected songs and untick the rest");
         removeBtn = small("Remove", e -> remove(chosen));
         removeBtn.setToolTipText("Take the selected files off the list. The files themselves stay where they are");
         removeBtn.setVisible(false);
-        JPanel tools = row(small("Tick all", e -> itemModel.tick(i -> !i.locked && (!i.preview || i.checked))), small("Clear ticks", e -> itemModel.tick(i -> false)), only, removeBtn, Box.createHorizontalGlue());
+        siftBox = field("Find in this list: title, artist or track", "Find in this list");
+        siftBox.setToolTipText("Shows only the songs of this list that have all these words in them. Tracks inside a mix count too. Ctrl+F gets you here, Esc shows all songs again".replace("Ctrl", Os.MAC ? "Cmd" : "Ctrl"));
+        siftBox.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            void ch() { sift(); }
+            public void insertUpdate(javax.swing.event.DocumentEvent e) { ch(); } public void removeUpdate(javax.swing.event.DocumentEvent e) { ch(); } public void changedUpdate(javax.swing.event.DocumentEvent e) { ch(); }
+        });
+        siftBox.registerKeyboardAction(e -> siftBox.setText(""), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_FOCUSED);
+        siftBox.registerKeyboardAction(e -> { if (siftBox.isShowing()) { siftBox.requestFocusInWindow(); siftBox.selectAll(); } }, KeyStroke.getKeyStroke(KeyEvent.VK_F, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        JPanel tools = new JPanel(new BorderLayout(0, 8));
+        tools.setOpaque(false);
+        tools.add(row(small("Tick all", e -> { itemModel.tick(i -> !i.locked && (!i.preview || i.checked)); sifted(); }), small("Clear ticks", e -> { itemModel.tick(i -> false); sifted(); }), only, removeBtn, Box.createHorizontalGlue()), BorderLayout.NORTH);
+        tools.add(siftBox, BorderLayout.SOUTH);
         itemStatus = Ui.status(" ");
         allSongsBtn = small("Select all", e -> items.selectAll());
         allSongsBtn.setToolTipText("Select every song, to cut or split them. Tick decides what is saved");
@@ -482,15 +500,20 @@ public final class App extends Ui implements StemsBar.Host {
         f.setOpaque(false);
         GridBagConstraints c = new GridBagConstraints();
         c.fill = GridBagConstraints.HORIZONTAL; c.insets = new Insets(2, 0, 2, 6);
-        listenBtn = small("Listen and cut…", e -> listen());
-        listenBtn.setToolTipText("Play this song and mark by ear where each track starts");
+        listenBtn = new Ui.MainButton("Listen and cut", 13, 7, 16);
+        listenBtn.setIcon(Ui.PLAY); listenBtn.setIconTextGap(9);
+        listenBtn.addActionListener(e -> listen());
+        listenBtn.setToolTipText("Listen to the whole song, and mark where to cut it if you like");
+        tracksBtn = new Ui.Tag(e -> showTracklist(item));
+        tracksBtn.setToolTipText("Click to see the songs in this mix");
+        tracksBtn.setVisible(false);
         JPanel head = new JPanel(new BorderLayout(8, 0));
         head.setOpaque(false);
         detailNote = muted(" ");
         detailNote.setBorder(new EmptyBorder(0, 0, 0, 6));
         detailBar = new JProgressBar();
         detailBar.setIndeterminate(true); detailBar.setPreferredSize(new Dimension(70, 8)); detailBar.setMaximumSize(new Dimension(70, 8)); detailBar.setVisible(false);
-        head.add(detailHead, BorderLayout.CENTER); head.add(row(detailBar, detailNote, Box.createHorizontalStrut(4), listenBtn), BorderLayout.EAST);
+        head.add(detailHead, BorderLayout.CENTER); head.add(row(detailBar, detailNote, Box.createHorizontalStrut(4), tracksBtn, Box.createHorizontalStrut(6), listenBtn), BorderLayout.EAST);
         c.gridwidth = 6; c.weightx = 1; f.add(head, c);
         c.gridy = 1; c.gridwidth = 1;
         for (Object[] x : new Object[][]{{"Artist", fArtist, 1.0}, {"Title", fTitle, 1.6}, {"Album", fAlbum, 1.0}}) {
@@ -535,6 +558,7 @@ public final class App extends Ui implements StemsBar.Host {
         });
         width(songs, 0, 34, 34); width(songs, 1, 48, 48); width(songs, 2, 32, 44); width(songs, 3, 66, 84); width(songs, 4, 58, 74);
         songs.getColumnModel().getColumn(1).setCellRenderer(Grid.picture());
+        songs.getColumnModel().getColumn(3).setCellRenderer(Grid.start());
         songs.getColumnModel().getColumn(5).setPreferredWidth(140);
         songs.getColumnModel().getColumn(6).setPreferredWidth(190);
         songs.getColumnModel().getColumn(7).setCellRenderer(Grid.chip());
@@ -616,7 +640,11 @@ public final class App extends Ui implements StemsBar.Host {
         logBtn = small("Show log", e -> showLog(!logPane.isVisible()));
         JPanel r4 = new JPanel(new BorderLayout(12, 0));
         r4.setOpaque(false);
-        r4.add(row(downloadBtn, cancelBtn), BorderLayout.WEST); r4.add(pr, BorderLayout.CENTER); r4.add(row(logBtn), BorderLayout.EAST);
+        waitBtn = small("Add to queue", e -> addToQueue());
+        waitBtn.setToolTipText("Keeps the ticked songs with everything you chose, to save and split them later all at once. You can go on with other songs");
+        queueBtn = small("Queue", e -> showQueue());
+        queueBtn.setToolTipText("The songs that wait, and the button to start them");
+        r4.add(row(downloadBtn, waitBtn, queueBtn, cancelBtn), BorderLayout.WEST); r4.add(pr, BorderLayout.CENTER); r4.add(row(logBtn), BorderLayout.EAST);
         log = new JTextArea(5, 40);
         log.setEditable(false);
         log.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
@@ -796,10 +824,31 @@ public final class App extends Ui implements StemsBar.Host {
         try { browser.open(java.net.URI.create(url)); } catch (Exception ex) { log("Couldn't open the browser: " + ex.getMessage()); }
     }
 
+    /** Shows only the songs that have the words in the box in them. */
+    private void sift() {
+        List<Item> kept = chosen;
+        List<String> words = Sift.words(siftBox.getText());
+        if (words.equals(itemModel.words)) return;
+        if (itemModel.words.isEmpty()) unsifted = itemStatus.getText(); else if (words.isEmpty()) itemStatus.setText(unsifted);
+        itemModel.sift(words);
+        for (Item i : kept) { int r = itemModel.rows.indexOf(i); if (r >= 0) items.addRowSelectionInterval(r, r); }
+        if (chosen.isEmpty() != kept.isEmpty() || !new HashSet<>(chosen).equals(new HashSet<>(kept))) choose();
+        sifted();
+    }
+
+    /** Says what part of the list is shown, and whether there are ticked songs among the rest: those are saved too. */
+    private void sifted() {
+        if (current == null || current.items == null || current.lists()) return;
+        int all = itemModel.all.size(), shown = itemModel.rows.size();
+        if (itemModel.words.isEmpty()) return;
+        long hidden = itemModel.all.stream().filter(i -> i.checked).count() - itemModel.rows.stream().filter(i -> i.checked).count();
+        itemStatus.setText((shown == 0 ? "No song in this list has that in it" : shown + " of " + all + " songs shown") + (hidden == 0 ? "" : ". " + hidden + " ticked " + (hidden == 1 ? "one is" : "ones are") + " hidden, but will be saved too"));
+    }
+
     void showSource(Source s) {
         ((CardLayout) itemCards.getLayout()).show(itemCards, "songs");
         whyBtn.setVisible(false); openBtn.setVisible(false); nextBtn.setVisible(false);
-        if (s != current) { stopTaste(); pictures.forget(); }
+        if (s != current) { stopTaste(); pictures.forget(); if (!siftBox.getText().isEmpty()) siftBox.setText(""); }
         current = s;
         boolean local = s == files;
         removeBtn.setVisible(local);
@@ -996,7 +1045,7 @@ public final class App extends Ui implements StemsBar.Host {
             boolean loading = it != null && !has && it.error == null && it != unread;
             detailBar.setVisible(loading);
             detailNote.setText(loading ? "Loading details…" : it == null && chosen.size() > 1 ? "Select one song to edit" : it != null && !has ? "Couldn't load the details" : "");
-            listenBtn.setToolTipText(loading ? "Ready as soon as the details have loaded" : has ? "Play this song and mark by ear where each track starts" : "Select one song first");
+            listenBtn.setToolTipText(loading ? "Ready as soon as the details have loaded" : has ? "Listen to the whole song, and mark where to cut it if you like" : "Select one song first");
             detailHead.setText(it != null ? (it.file == null ? it.rawTitle : it.file.getFileName()) + (it.duration > 0 ? "  ·  " + Exporter.hms(it.duration) : "") : chosen.isEmpty() ? "Nothing selected" : chosen.size() + " songs selected");
             detailHead.setToolTipText(it == null ? null : it.file == null ? it.rawTitle : it.file.toString());
             JTextField[] fs = {fArtist, fTitle, fAlbum};
@@ -1010,12 +1059,26 @@ public final class App extends Ui implements StemsBar.Host {
             cutBox.setEnabled(marks && splitBox.isSelected());
             cutBox.setSelected(has && cutting(it));
             allBtn.setVisible(songModel.rows.size() > 1);
+            tracksBtn.setText(has ? Tracklist.tag(it) : ""); tracksBtn.setVisible(!tracksBtn.getText().isEmpty());
             songHint.setText(it == null ? chosen.isEmpty() ? itemModel.rows.isEmpty() ? " " : "Click a song in the list to see it here. Ticked songs are saved either way." : "Click one mix by itself to edit its track list." : it.error != null ? "Couldn't read this file: " + it.error : !has ? "Reading tags and timestamps…"
                     : cutting(it) ? "Double-click to edit. Untick tracks you don't want."
+                    : marks && it.use.equals(Tracklist.MIXCLOUD) ? "Mixcloud has times for " + it.marks().size() + " tracks. Check them in Listen and cut."
                     : marks ? "This saves as one file. Tick \"Cut into tracks\" to cut it."
+                    : has && !it.tracklist.isEmpty() ? "This tracklist has no times. Place the cuts in Listen and cut."
                     : "No timestamps found, so this saves as one file. Paste a tracklist, or press Listen and cut.");
             songHint.setToolTipText(songHint.getText());
         } finally { filling = false; }
+    }
+
+    void showTracklist(Item it) {
+        JTextArea a = new JTextArea(Tracklist.text(it), 20, 56);
+        a.setFont(font(Font.PLAIN, 13)); a.setEditable(false); a.setCaretPosition(0); a.setMargin(new Insets(6, 8, 6, 8));
+        JPanel p = new JPanel(new BorderLayout(0, 8));
+        p.add(muted(it.marks().size() >= 2 ? Tracklist.MIXCLOUD.equals(it.use) ? "From Mixcloud. The times may be a few seconds off." : "The tracks and where they start. Source: " + it.use + "." : "From the page of this mix. Listen and cut shows it too, and names your cuts after it."), BorderLayout.NORTH);
+        p.add(scroll(a), BorderLayout.CENTER);
+        Object[] choices = {"Copy", "Close"};
+        if (JOptionPane.showOptionDialog(frame, p, "Tracklist", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[1]) == 0)
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(a.getText()), null);
     }
 
     void pasteTimes() {
@@ -1204,7 +1267,7 @@ public final class App extends Ui implements StemsBar.Host {
     /** Every song on the list: the tracks of the mixes that get cut, and the other songs themselves. */
     List<Song> everySong() {
         List<Song> all = new ArrayList<>();
-        for (Item i : itemModel.rows) if (i.file != null && !i.detailed) continue; else if (cutting(i)) i.marks().forEach(m -> all.add(new Song(i, m))); else all.add(new Song(i, null));
+        for (Item i : itemModel.all) if (i.file != null && !i.detailed) continue; else if (cutting(i)) i.marks().forEach(m -> all.add(new Song(i, m))); else all.add(new Song(i, null));
         return all;
     }
 
@@ -1282,11 +1345,119 @@ public final class App extends Ui implements StemsBar.Host {
         return o;
     }
 
+    // =========================================================================== the queue
+
+    private void openQueue() {
+        String test = System.getProperty("mixcarver.queue");
+        if (test == null && System.getProperty("mixcarver.settings") != null) { queueChanged(); return; }
+        try {
+            queue = Queue.open(test != null ? Paths.get(test) : Tools.HOME.resolve("queue"));
+            if (queue == null) log("Another Mixcarver window is using the queue.");
+            else if (queue.damaged > 0) log("Part of the queue couldn't be read. A copy is in " + (test != null ? test : Tools.HOME.resolve("queue")) + ".");
+            if (queue != null) queue.changed = () -> SwingUtilities.invokeLater(this::queueChanged);
+        } catch (IOException | RuntimeException ex) { log("The queue can't be used: " + ex.getMessage()); }
+        queueChanged();
+    }
+
+    /** Shows how many songs wait. */
+    void queueChanged() {
+        int n = queue == null ? 0 : queue.open();
+        queueBtn.setText(n == 0 ? "Queue" : "Queue (" + n + ")");
+        queueBtn.setEnabled(queue != null);
+        if (queueBox != null) queueBox.changed();
+        updateButtons();
+    }
+
+    void showQueue() {
+        if (queue == null) return;
+        if (queueBox == null) queueBox = new QueueBox(this, queue);
+        queueBox.fill();
+        queueBox.setVisible(true);
+        queueBox.toFront();
+    }
+
+    void addToQueue() {
+        stopEdit();
+        Source s = current;
+        List<Item> work = ticked(), alone = alone();
+        if (queue == null || s == null || work.isEmpty() && alone.isEmpty()) return;
+        Exporter.Options o = options();
+        if (!folder(o)) return;
+        saveOptions();
+        int go = !alone.isEmpty() || work.stream().flatMap(i -> picks(i).stream()).anyMatch(p -> p.on) ? stems.ready() : 0;
+        if (go != 0 && go != 1) return;
+        if (go == 1) { alone = List.of(); if (work.isEmpty()) return; }
+        List<Item> all = new ArrayList<>(work);
+        all.addAll(alone);
+        Map<Item, List<Queue.Entry>> had = queue.waiting(all);
+        Collection<Queue.Entry> replace = List.of();
+        if (!had.isEmpty()) {
+            int n = had.size();
+            Object[] a = {"Replace", "Keep both", "Cancel"};
+            int r = JOptionPane.showOptionDialog(frame, (n == 1 ? "\"" + had.keySet().iterator().next().title + "\" is" : n + " of these songs are") + " already waiting in the queue.\n\nReplace: only what you chose now is done.\nKeep both: first what you chose before, then this.", "Already in the queue", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, a, a[0]);
+            if (r != 0 && r != 1) return;
+            if (r == 0) { Set<Queue.Entry> x = new LinkedHashSet<>(); had.values().forEach(x::addAll); replace = x; }
+        }
+        queue(s, work, alone, o, go == 1, replace);
+    }
+
+    /** Puts copies in the queue and clears the ticks, so the same songs aren't added twice by accident. */
+    void queue(Source s, List<Item> work, List<Item> alone, Exporter.Options o, boolean noStems, Collection<Queue.Entry> replace) {
+        List<Item> all = new ArrayList<>(work);
+        all.addAll(alone);
+        List<Stems.Pick> off = noStems ? work.stream().flatMap(i -> java.util.stream.Stream.concat(java.util.stream.Stream.of(i.stems), i.marks().stream().map(m -> m.stems))).filter(p -> p.on).toList() : List.of();
+        off.forEach(p -> p.on = false);
+        Map<Item, Map<String, Object>> only = new IdentityHashMap<>();
+        for (Item i : alone) only.put(i, Session.recipe(i.stems));
+        try {
+            queue.add(s, all, only, QueueRun.text(o), o.outDir.toString(), i -> only.containsKey(i) ? "Stems only: " + i.stems.recipe.kind() : QueueRun.describe(i, o), replace);
+        } catch (IOException ex) {
+            off.forEach(p -> p.on = true);
+            JOptionPane.showMessageDialog(frame, "The queue couldn't be written, so nothing was added:\n" + ex.getMessage(), "Queue", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        for (Item i : all) { itemModel.check(i, false); i.stems.on = false; }
+        itemModel.refresh(); songModel.refresh(); showStems();
+        String m = "Added " + all.size() + (all.size() == 1 ? " song" : " songs") + " to the queue.";
+        if (!busy) progressLabel.setText(m + (queueRun == null ? " Press Queue to start it." : ""));
+        log(m);
+        queueChanged();
+    }
+
+    void runQueue() {
+        if (busy || queue == null || queue.open() == 0) return;
+        boolean links = queue.all().stream().anyMatch(e -> e.link && e.open());
+        List<String> need = links ? Tools.NAMES : List.of("ffmpeg");
+        if (!Tools.missing(need).isEmpty()) { installEngine(need); return; }
+        QueueRun[] run = {null};
+        task(() -> {
+            run[0] = queueRun = new QueueRun(queue, new QueueRun.Host() {
+                public void log(String m) { App.this.log(m); }
+                public void status(String t, double f) { App.this.status(t, f); }
+                public java.util.function.BooleanSupplier cancel() { return () -> cancel; }
+                public void split(List<Stems.Job> jobs, boolean skip) throws IOException, InterruptedException { stems.quietly(jobs, skip); }
+            });
+            queue.changed.run();
+            log("Starting the queue: " + queue.open() + (queue.open() == 1 ? " song." : " songs."));
+            AutoCloseable awake = Os.awake();
+            try { return queueRun.run(); }
+            finally { awake.close(); queueRun = null; SwingUtilities.invokeLater(this::queueChanged); }
+        }, m -> finished(m, run[0].last));
+        queueChanged();
+    }
+
+    /** Reads the folder to save to. */
+    private boolean folder(Exporter.Options o) {
+        try { o.outDir = Paths.get(outDir.getText().trim()); } catch (InvalidPathException e) { log("That isn't a valid folder."); return false; }
+        if (!o.outDir.isAbsolute()) { log("Choose a full folder path, such as D:\\Music."); return false; }
+        return true;
+    }
+
     /** What can be saved now. */
-    List<Item> ticked() { return itemModel.rows.stream().filter(i -> i.checked && (i.file == null || i.detailed)).toList(); }
+    List<Item> ticked() { return itemModel.all.stream().filter(i -> i.checked && (i.file == null || i.detailed)).toList(); }
 
     /** Files with stems on that aren't ticked: the original is split where it is. */
-    List<Item> alone() { return itemModel.rows.stream().filter(i -> i.file != null && i.detailed && !i.checked && !cutting(i) && i.stems.on).toList(); }
+    List<Item> alone() { return itemModel.all.stream().filter(i -> i.file != null && i.detailed && !i.checked && !cutting(i) && i.stems.on).toList(); }
 
     void updateButtons() {
         if (downloadBtn == null) return;
@@ -1298,6 +1469,7 @@ public final class App extends Ui implements StemsBar.Host {
         String verb = linkOptions ? "Download" : "Save", save = verb + " " + n + (more ? "+" : "") + (n == 1 && !more ? " file" : " files"), split = "plit " + k + (k == 1 ? " song" : " songs");
         downloadBtn.setText(n == 0 && k == 0 ? verb : n == 0 ? "S" + split : k == 0 ? save : save + ", s" + split);
         downloadBtn.setToolTipText(more ? "Long videos you haven't opened yet may be cut into more tracks" : null);
+        waitBtn.setEnabled(queue != null && n + k > 0);
         downloadBtn.setEnabled(!busy && n + k > 0 && Tools.missing(linkOptions ? Tools.NAMES : List.of("ffmpeg")).isEmpty());
     }
 
@@ -1330,8 +1502,7 @@ public final class App extends Ui implements StemsBar.Host {
         List<Item> work = ticked(), alone = alone();
         if (s == null || work.isEmpty() && alone.isEmpty()) return;
         Exporter.Options o = options();
-        try { o.outDir = Paths.get(outDir.getText().trim()); } catch (InvalidPathException e) { log("That isn't a valid folder."); return; }
-        if (!o.outDir.isAbsolute()) { log("Choose a full folder path, such as D:\\Music."); return; }
+        if (!folder(o)) return;
         saveOptions();
         int go = !alone.isEmpty() || work.stream().flatMap(i -> picks(i).stream()).anyMatch(p -> p.on) ? stems.ready() : 1;
         if (go != 0 && go != 1) return;
@@ -1473,17 +1644,40 @@ public final class App extends Ui implements StemsBar.Host {
     // =========================================================================== tables
 
     final class ItemModel extends AbstractTableModel {
-        List<Item> rows = List.of();
+        List<Item> all = List.of();  // the whole list
+        List<Item> rows = List.of(); // what is shown of it
+        List<String> words = List.of();
         final String[] cols = {"", "", "Title", "Length", ""};
-        void set(List<Item> r) { rows = r; fireTableDataChanged(); }
+        void set(List<Item> r) { all = r; rows = words.isEmpty() ? r : r.stream().filter(i -> Sift.has(i, words)).toList(); fireTableDataChanged(); }
         /** The same rows with new ones after them, so the selection stays. */
-        void grow(List<Item> r) { int n = rows.size(); rows = r; fireTableRowsInserted(n, r.size() - 1); }
+        void grow(List<Item> r) {
+            int n = rows.size();
+            List<Item> fresh = words.isEmpty() ? r : new ArrayList<>(rows);
+            if (!words.isEmpty()) r.subList(all.size(), r.size()).stream().filter(i -> Sift.has(i, words)).forEach(fresh::add);
+            all = r; rows = fresh;
+            if (rows.size() > n) fireTableRowsInserted(n, rows.size() - 1);
+        }
+        /** Shows only the songs with these words in them. */
+        void sift(List<String> w) { words = w; set(all); }
+        /** Names that came in later may fit the words too. Nothing is taken away here, or a song would vanish while its title is being typed. */
+        private void late() {
+            if (words.isEmpty() || rows.size() == all.size()) return;
+            Set<Item> now = Collections.newSetFromMap(new IdentityHashMap<>());
+            now.addAll(rows);
+            List<Item> more = all.stream().filter(i -> now.contains(i) || Sift.has(i, words)).toList();
+            if (more.size() == rows.size()) return;
+            List<Item> kept = Arrays.stream(items.getSelectedRows()).mapToObj(rows::get).toList();
+            rows = more;
+            fireTableDataChanged();
+            for (Item i : kept) { int r = rows.indexOf(i); items.addRowSelectionInterval(r, r); }
+            sifted();
+        }
         void tick(java.util.function.Predicate<Item> p) { rows.forEach(i -> check(i, p.test(i))); refresh(); songModel.refresh(); showStems(); }
         void check(Item i, boolean on) {
             if (i.file == null) { i.checked = on; if (!on) { i.stems.on = false; if (cutting(i)) i.marks().forEach(m -> m.stems.on = false); } }
             else if (i.error == null) { i.checked = on; if (!on && cutting(i)) i.marks().forEach(m -> m.stems.on = false); } // whole files can be split without saving a copy
         }
-        void refresh() { if (!rows.isEmpty()) fireTableRowsUpdated(0, rows.size() - 1); }
+        void refresh() { late(); if (!rows.isEmpty()) fireTableRowsUpdated(0, rows.size() - 1); }
         public int getRowCount() { return rows.size(); }
         public int getColumnCount() { return cols.length; }
         @Override public String getColumnName(int c) { return cols[c]; }
@@ -1504,12 +1698,12 @@ public final class App extends Ui implements StemsBar.Host {
             if (i.file != null && !i.detailed) return "Reading…";
             long n = picks(i).stream().filter(p -> p.on).count();
             List<String> x = new ArrayList<>();
-            if (rows.size() > 1 && i.file == null) x.add(String.valueOf(i.index));
+            if (all.size() > 1 && i.file == null) x.add(String.valueOf(i.index));
             if (i.locked) x.add("Can't be saved");
             if (i.preview) x.add("Preview only");
             if (current != null && current.mixed()) x.add(i.site().name());
             if (!i.artist.isBlank()) x.add(i.artist);
-            if (cutting(i)) x.add(i.marks().size() + " tracks");
+            if (cutting(i)) x.add(i.marks().size() + " tracks"); else if (!Tracklist.tag(i).isEmpty()) x.add(Tracklist.tag(i));
             if (n > 0) x.add(cutting(i) ? n + " into stems" : "stems");
             return x.isEmpty() ? " " : String.join("  ·  ", x);
         }
@@ -1548,7 +1742,7 @@ public final class App extends Ui implements StemsBar.Host {
                 case 0 -> ticked(s);
                 case 1 -> pictures.small(s);
                 case 2 -> m == null ? "" : String.valueOf(s.item().marks().indexOf(m) + 1);
-                case 3 -> m == null ? "" : Timestamps.show(m.start);
+                case 3 -> m != null ? Timestamps.show(m.start) : Tracklist.tag(s.item()).isEmpty() ? "" : Grid.LISTED;
                 case 4 -> {
                     if (m == null) yield Exporter.hms(s.item().duration);
                     List<Mark> ms = s.item().marks();

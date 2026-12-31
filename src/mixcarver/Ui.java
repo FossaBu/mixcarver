@@ -92,15 +92,51 @@ abstract class Ui {
         }
     }
 
-    static final class MainButton extends JButton {
-        MainButton(String t) {
-            super(t);
-            setFont(font(Font.BOLD, 14)); setForeground(ON_ACCENT);
+    /** The same play sign as on the songs, in the colour of the text next to it. */
+    static final Icon PLAY = new Icon() {
+        public int getIconWidth() { return 10; }
+        public int getIconHeight() { return 12; }
+        public void paintIcon(Component c, Graphics g0, int x, int y) {
+            Graphics2D g = smooth(g0.create());
+            g.setColor(c.isEnabled() ? c.getForeground() : UIManager.getColor("Button.disabledText") != null ? UIManager.getColor("Button.disabledText") : MUTED);
+            g.fillPolygon(new int[]{x, x + 10, x}, new int[]{y, y + 6, y + 12}, 3);
+            g.dispose();
+        }
+    };
+
+    /** A small coloured label that can be clicked. */
+    static final class Tag extends JButton {
+        Tag(ActionListener a) {
+            setFont(font(Font.BOLD, 12)); setForeground(TAG);
             setContentAreaFilled(false); setFocusPainted(false); setBorderPainted(false); setOpaque(false);
-            setBorder(new EmptyBorder(10, 22, 10, 22));
+            setBorder(new EmptyBorder(4, 11, 4, 11));
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            addActionListener(a);
+        }
+        @Override public void updateUI() { super.updateUI(); setBorder(new EmptyBorder(4, 11, 4, 11)); setMargin(null); }
+        @Override protected void paintComponent(Graphics g) {
+            Graphics2D g2 = smooth(g.create());
+            g2.setColor(getModel().isRollover() ? HOVER : SELECT); g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, getHeight(), getHeight());
+            g2.setColor(TAG); g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, getHeight(), getHeight());
+            g2.dispose();
+            super.paintComponent(g);
+        }
+    }
+    static final Color CHAT = new Theme.Shade(0x7C3AED, 0xC4B5FD); // comments, so they don't look like cuts
+    static final Color TAG = new Theme.Shade(0x0B6B5D, 0x5EEAD4);
+
+    static final class MainButton extends JButton {
+        private final EmptyBorder space;
+        MainButton(String t) { this(t, 14, 10, 22); }
+        MainButton(String t, int size, int high, int wide) {
+            super(t);
+            space = new EmptyBorder(high, wide, high, wide);
+            setFont(font(Font.BOLD, size)); setForeground(ON_ACCENT);
+            setContentAreaFilled(false); setFocusPainted(false); setBorderPainted(false); setOpaque(false);
+            setBorder(space);
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         }
-        @Override public void updateUI() { super.updateUI(); setBorder(new EmptyBorder(10, 22, 10, 22)); setMargin(null); }
+        @Override public void updateUI() { super.updateUI(); setBorder(space); setMargin(null); }
         @Override protected void paintComponent(Graphics g) {
             Graphics2D g2 = smooth(g.create());
             g2.setColor(!isEnabled() ? new Theme.Shade(0xB4B4C2, 0x2B4B4A) : getModel().isPressed() || getModel().isRollover() ? ACCENT_DARK : ACCENT);

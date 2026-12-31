@@ -23,17 +23,23 @@ final class Cutter extends JDialog {
     /** A cut while it is being edited. The track it came from keeps its cover and stem choices. */
     static final class Row {
         final Mark from; double start, fadeIn, fadeOut; String artist, title;
+        int listed = -1; // which song of the tracklist it is
         Row(Mark from, double start, String artist, String title) { if (from != null) { fadeIn = from.fadeIn; fadeOut = from.fadeOut; } this.from = from; this.start = start; this.artist = artist; this.title = title; }
     }
 
     final List<Row> rows = new ArrayList<>();
     final Rows model = new Rows();
     final JTable table = new JTable(model);
+    final List<String> names;              // the tracklist, to name the cuts after
+    final JList<String> songs;
     final Player player;
     final JButton playBtn = Ui.small("Play", e -> toggle()), cutBtn = new Ui.MainButton("Cut here");
     final JLabel time = Ui.label("0:00"), note = Ui.muted(" ");
     final Strip whole = new Strip(false), close = new Strip(true);
     final JComboBox<String> speedBox = new JComboBox<>(Arrays.stream(SPEEDS).mapToObj(s -> Timestamps.plain(s) + "×").toArray(String[]::new));
+    private static boolean chatShown = true; // kept until the app is closed
+    final JCheckBox chatBox = Ui.check("Comments", chatShown);
+    private List<Comments.Note> chat = List.of();
     final JLabel zoomed = Ui.muted("");
     private final JButton in = Ui.small("+", e -> zoom(-1)), out = Ui.small("−", e -> zoom(1));
     private int zoom = 3; // 20 seconds for every song, whatever the last one was looked at with
@@ -70,6 +76,9 @@ final class Cutter extends JDialog {
         ffmpeg = String.valueOf(Tools.find("ffmpeg"));
         for (Mark m : marks) rows.add(new Row(m, m.start, m.artist, m.title));
         if (rows.isEmpty()) rows.add(new Row(null, 0, it.by(), "Track 1"));
+        names = it.tracklist;
+        if (marks.isEmpty()) Tracklist.next(rows, rows.get(0), names, it.by()); else Tracklist.match(rows, names);
+        songs = new JList<>(names.toArray(String[]::new));
         player = new Player(ffmpeg, file, () -> SwingUtilities.invokeLater(() -> { if (!player().playing()) only = null; refresh(); }), m -> SwingUtilities.invokeLater(() -> note.setText(m)));
 
         JLabel name = Ui.label(it.file == null ? it.rawTitle : it.file.getFileName().toString());
@@ -111,7 +120,21 @@ final class Cutter extends JDialog {
         whole.setPreferredSize(new Dimension(860, 54)); close.setPreferredSize(new Dimension(860, 130));
         whole.setToolTipText("The whole mix. Click to go there, or drag to hear where you are"); close.setToolTipText("<html>Drag to hear where you are. The mouse wheel zooms.<br>Drag a cut, or the number on top of it, to move the cut.</html>");
         strips.add(whole, BorderLayout.NORTH); strips.add(close, BorderLayout.CENTER);
-        north.add(name, BorderLayout.NORTH); north.add(strips, BorderLayout.CENTER);
+        ToolTipManager.sharedInstance().registerComponent(whole);
+        chatBox.setVisible(false); chatBox.setFocusable(false); chatBox.setForeground(Ui.CHAT);
+        chatBox.setToolTipText("What people wrote about a moment in this mix. Hover over a dot to read it. They are only a help: they never become cuts");
+        chatBox.addActionListener(e -> { chatShown = chatBox.isSelected(); whole.repaint(); });
+        JPanel top = new JPanel(new BorderLayout(8, 0));
+        top.setOpaque(false);
+        top.add(name, BorderLayout.CENTER); top.add(chatBox, BorderLayout.EAST);
+        north.add(top, BorderLayout.NORTH);
+        if (Comments.can(it)) {
+            Thread t = new Thread(() -> {
+                try { List<Comments.Note> l = Comments.read(it, () -> shut); SwingUtilities.invokeLater(() -> chat(l)); }
+                catch (IOException | InterruptedException | RuntimeException ignored) { /* they are a bonus */ }
+            }, "comments");
+            t.setDaemon(true); t.start();
+        } north.add(strips, BorderLayout.CENTER);
         north.add(Ui.row(playBtn, back, on, Box.createHorizontalStrut(8), Ui.muted("Speed"), speedBox, Box.createHorizontalStrut(8), time, Box.createHorizontalGlue(), Ui.muted("Zoom"), out, zoomed, in, Box.createHorizontalStrut(12), cutBtn), BorderLayout.SOUTH);
         note.setText("Space plays and pauses, M cuts, the arrow keys move 5 seconds, or 1 with Shift.");
         note.setMinimumSize(new Dimension(10, 16));
@@ -128,7 +151,12 @@ final class Cutter extends JDialog {
         root.setBorder(new EmptyBorder(14, 16, 14, 16));
         JScrollPane list = Ui.scroll(table);
         list.setMinimumSize(new Dimension(100, 90)); list.setPreferredSize(new Dimension(860, 200)); north.setMinimumSize(new Dimension(100, 230));
-        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, true, north, list); // drag the gap to make the lower picture taller
+        JPanel lists = new JPanel(new BorderLayout(10, 0));
+        lists.setOpaque(false);
+        lists.setMinimumSize(list.getMinimumSize()); lists.setPreferredSize(list.getPreferredSize());
+        lists.add(list, BorderLayout.CENTER);
+        if (!names.isEmpty()) lists.add(tracklist(), BorderLayout.EAST);
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, true, north, lists); // drag the gap to make the lower picture taller
         split.setUI(new javax.swing.plaf.basic.BasicSplitPaneUI() {
             @Override public javax.swing.plaf.basic.BasicSplitPaneDivider createDefaultDivider() {
                 return new javax.swing.plaf.basic.BasicSplitPaneDivider(this) {
@@ -157,6 +185,52 @@ final class Cutter extends JDialog {
         reading = new Thread(this::read, "loudness");
         reading.setDaemon(true);
         reading.start();
+    }
+
+    /** The songs of the mix next to the cuts. The ones that have a cut are ticked off. */
+    private JComponent tracklist() {
+        songs.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        songs.setBackground(Ui.CARD); songs.setFixedCellHeight(26); songs.setFixedCellWidth(100); songs.setFocusable(false);
+        songs.setToolTipText("");
+        songs.setCellRenderer(new DefaultListCellRenderer() {
+            @Override public Component getListCellRendererComponent(JList<?> l, Object v, int i, boolean sel, boolean foc) {
+                boolean used = rows.stream().anyMatch(r -> r.listed == i), now = table.getSelectedRow() >= 0 && table.getSelectedRow() < rows.size() && rows.get(table.getSelectedRow()).listed == i;
+                super.getListCellRendererComponent(l, (used ? "✓  " : i + 1 + ".  ") + v, i, false, false);
+                setFont(Ui.font(now ? Font.BOLD : Font.PLAIN, 12)); setForeground(used && !now ? Ui.MUTED : Ui.NAVY); setBackground(Ui.CARD);
+                setBorder(new EmptyBorder(0, 8, 0, 8));
+                setToolTipText(v + ". Double-click to name the selected track after it");
+                return this;
+            }
+        });
+        songs.addMouseListener(new MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent e) { int i = songs.locationToIndex(e.getPoint()); if (e.getClickCount() == 2 && i >= 0 && songs.getCellBounds(i, i).contains(e.getPoint())) give(i); }
+        });
+        JPanel p = new JPanel(new BorderLayout(0, 6));
+        p.setOpaque(false);
+        p.setPreferredSize(new Dimension(290, 100));
+        JLabel head = Ui.label("Tracklist");
+        head.setToolTipText("From the page of this mix. Each new cut is named after the next song. Double-click a song to give its name to the selected track");
+        p.add(head, BorderLayout.NORTH); p.add(Ui.scroll(songs), BorderLayout.CENTER);
+        return p;
+    }
+
+    /** Names the selected track after a song on the tracklist. */
+    void give(int song) {
+        stopEdit();
+        int r = table.getSelectedRow();
+        if (r < 0) { note.setText("Select a track first, then double-click its song."); return; }
+        Row x = rows.get(r);
+        Tracklist.give(rows, x, song, names, item.by());
+        changed(x);
+        note.setText("Track " + (r + 1) + " is now called " + x.title + ".");
+    }
+
+    /** Puts the comments on the top picture. */
+    void chat(List<Comments.Note> l) {
+        if (shut || l.isEmpty()) return;
+        chat = l;
+        chatBox.setText(l.size() + (l.size() == 1 ? " comment" : " comments")); chatBox.setVisible(true);
+        whole.repaint();
     }
 
     /** Shows the window until it is closed. Returns the cuts, or null if they weren't wanted. */
@@ -354,9 +428,11 @@ final class Cutter extends JDialog {
         if (length > 0 && t > length - 1) { note.setText("That is the end of the mix."); return; }
         Row n = new Row(null, t, item.by(), "Track");
         rows.add(n);
+        boolean named = Tracklist.next(rows, n, names, item.by());
         if (only != null) only = n; // the line is in the new one now
         changed(n);
-        note.setText("Cut at " + Timestamps.show(t) + ". Double-click a name to change it.");
+        note.setText("Cut at " + Timestamps.show(t) + (named ? ", and named after the next song on the tracklist." : ".") + " Double-click a name to change it.");
+        if (named) songs.ensureIndexIsVisible(Math.min(names.size() - 1, n.listed + 1));
     }
 
     void remove() {
@@ -521,6 +597,18 @@ final class Cutter extends JDialog {
             if (near) addMouseWheelListener(e -> { if (!held && dragged == null && e.getWheelRotation() != 0) zoom(e.getWheelRotation() > 0 ? 1 : -1, e.getX()); });
         }
 
+        /** The comments under the mouse. */
+        @Override public String getToolTipText(MouseEvent e) {
+            if (near || chat.isEmpty() || !chatBox.isSelected()) return super.getToolTipText(e);
+            List<Comments.Note> l = Comments.near(chat, second(e.getX()), 5 * span() / Math.max(1, getWidth()));
+            if (l.isEmpty()) return super.getToolTipText(e);
+            StringBuilder b = new StringBuilder("<html><table width=320 cellspacing=0 cellpadding=2>");
+            for (Comments.Note n : l.subList(0, Math.min(5, l.size()))) b.append("<tr><td valign=top><b>").append(Timestamps.show(Math.floor(n.at()))).append("</b></td><td>").append(n.text().replace("&", "&amp;").replace("<", "&lt;")).append("</td></tr>");
+            if (l.size() > 5) b.append("<tr><td></td><td>and ").append(l.size() - 5).append(" more</td></tr>");
+            return b.append("</table></html>").toString();
+        }
+        @Override public Point getToolTipLocation(MouseEvent e) { return near || chat.isEmpty() ? null : new Point(e.getX() + 12, getHeight() + 4); }
+
         double span() { return Math.max(1, near && length > ZOOM[zoom] ? ZOOM[zoom] : length); }
         double second(int x) { return Math.max(0, Math.min(length, left + span() * x / Math.max(1, getWidth()))); }
         int x(double s) { return (int) Math.round((s - left) / span() * getWidth()); }
@@ -584,6 +672,11 @@ final class Cutter extends JDialog {
                     g.setColor(sel ? Color.BLACK : Ui.ON_ACCENT); g.drawString(n, x + 4, 12);
                     last = x;
                 }
+            }
+            if (!near && chatBox.isSelected()) for (Comments.Note n : chat) {
+                int x = x(n.at());
+                g.setColor(Ui.BG); g.fillOval(x - 4, h - 11, 9, 9);
+                g.setColor(Ui.CHAT); g.fillOval(x - 3, h - 10, 7, 7);
             }
             g.setColor(new Theme.Shade(0xD9480F, 0xFACC15));
             g.fillRect(x(at), 0, 2, h);

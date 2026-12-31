@@ -26,6 +26,17 @@ final class Os {
         System.setProperty("apple.awt.application.appearance", dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua"); // the title bar
     }
 
+    /** Keeps the computer from going to sleep by itself until this is closed, or the app ends. The screen may still go dark. */
+    static AutoCloseable awake() {
+        String pid = String.valueOf(ProcessHandle.current().pid());
+        java.util.List<String> cmd = MAC ? java.util.List.of("caffeinate", "-i", "-w", pid) : java.util.List.of("powershell", "-NoProfile", "-NonInteractive", "-Command",
+            "$t = Add-Type -Name P -Namespace W -PassThru -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint f);'; [void]$t::SetThreadExecutionState([uint32]2147483649); Wait-Process -Id " + pid);
+        try {
+            Process p = new ProcessBuilder(cmd).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            return p::destroy;
+        } catch (java.io.IOException e) { return () -> { }; }
+    }
+
     /** Cmd-Q and Quit in the menu ask the same as closing the window. */
     static void quit(Runnable close) {
         if (!MAC || !Desktop.isDesktopSupported()) return;

@@ -103,6 +103,20 @@ class Grid extends JTable {
         };
     }
 
+    /** Where a track starts, or a mark on a mix whose songs are known but that isn't cut. */
+    static TableCellRenderer start() {
+        Ui.Stripe d = new Ui.Stripe();
+        return (t, v, sel, foc, r, c) -> {
+            Component x = d.getTableCellRendererComponent(t, v, sel, false, r, c);
+            boolean tag = v instanceof String s && s.equals(LISTED);
+            d.setForeground(tag ? Ui.TAG : Ui.NAVY);
+            d.setFont(Ui.font(tag ? Font.BOLD : Font.PLAIN, tag ? 12 : 13));
+            d.setToolTipText(tag ? "The songs in this mix are known. Select it by itself to see them" : null);
+            return x;
+        };
+    }
+    static final String LISTED = "Tracklist";
+
     /** The button to hear how a song starts. */
     enum Play { NONE, READY, LOADING, PLAYING }
 

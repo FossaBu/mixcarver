@@ -30,7 +30,7 @@ final class Stems {
 
     private static Path site() { return DIR.resolve("env").resolve("Lib").resolve("site-packages"); }
     private static Path ready() { return DIR.resolve("ready.txt"); }
-    private static final String TORCH = "2.9.1", DEMUCS = "4.1.0";
+    private static final String TORCH = "2.9.1"; static final String DEMUCS = "4.1.0";
 
     static boolean installed() {
         if (!complete(DIR)) DIR = find();
@@ -368,6 +368,12 @@ final class Stems {
         return true;
     }
 
+    /** The same for a job whose folder names haven't been worked out. */
+    static boolean made(Job j) {
+        String a = j.folders == Folders.STEM ? placed(j) : null;
+        return done(a == null ? j : new Job(j.song, j.recipe, j.folders, a));
+    }
+
     /** The settings of an existing stem that splitting would overwrite with a different version, or null. */
     static String clash(Job j) {
         for (String p : j.recipe.parts) {
@@ -673,7 +679,7 @@ final class Stems {
                     status.accept("Stems · saving " + j.song.getFileName(), (base + batch.size()) / total);
                     // Old stems only move or get replaced now, when the new ones are ready.
                     if (apart.contains(j)) separate(j);
-                    save(j, tmp.resolve("out").resolve(kind.model).resolve("s" + i), tmp, ffmpeg, cancel);
+                    save(j, tmp.resolve("out").resolve(kind.model).resolve("s" + i), tmp, ffmpeg, log, cancel);
                     log.accept("  Stems of " + j.name() + ": " + (j.folders == Folders.STEM ? j.root() : target(j, j.recipe.parts.get(0))));
                     made++;
                 }
@@ -687,7 +693,7 @@ final class Stems {
     }
 
     /** Converts the parts the user wants, with the song's tags, and moves them into place. */
-    private static void save(Job j, Path from, Path tmp, String ffmpeg, BooleanSupplier cancel) throws IOException, InterruptedException {
+    private static void save(Job j, Path from, Path tmp, String ffmpeg, Consumer<String> log, BooleanSupplier cancel) throws IOException, InterruptedException {
         Path tags = tmp.resolve("tags.txt");
         Tools.run(List.of(ffmpeg, "-loglevel", "error", "-nostdin", "-y", "-i", j.song.toString(), "-map_chapters", "-1", "-f", "ffmetadata", tags.toString()), l -> { }, cancel);
         String text = Files.readString(tags);
@@ -707,6 +713,9 @@ final class Stems {
             notes.put(j.file(part), j.recipe.made());
             writeNotes(dir, notes);
         }
+        Map<String, Path> all = new LinkedHashMap<>();
+        for (String part : j.recipe.kind.parts) all.put(part, from.resolve((part.equals("Instrumental") ? "no_vocals" : part.toLowerCase(Locale.ROOT)) + ".wav"));
+        Library.measure(j.song, all, j.recipe.kind.model, j.recipe.quality.shifts, text, ffmpeg, log, cancel);
     }
 
     /** This computer's memory in GB. */
