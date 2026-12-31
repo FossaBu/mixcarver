@@ -296,11 +296,11 @@ final class Exporter {
         };
     }
 
-    /** Ways to cut Ogg sound without changing it, before it is written again as the last one: before reading, the same without what comes before the cut, and while reading. */
-    enum Way { SEEK, STRICT, READ, AGAIN }
+    /** Ways to cut Ogg sound: without what comes before the cut, while reading, and written again. ffmpeg 9.1 keeps up to several seconds from before the cut unless it is told not to. */
+    enum Way { STRICT, READ, AGAIN }
     static List<Way> ways = List.of(Way.values());
 
-    /** Whether a piece is as long as it should be when played. ffmpeg 9.1 can keep what comes before the cut, or mark all of an Opus piece as silence to skip, without an error. */
+    /** Whether a piece is as long as it should be when played. A cut that went wrong gives no error. */
     private static boolean right(Path piece, double want, BooleanSupplier cancel) throws InterruptedException {
         double[] got = {0};
         try {
@@ -337,7 +337,7 @@ final class Exporter {
                     Files.writeString(mf, Set.of("flac", "ogg", "opus").contains(ext) ? chapterTags(j.meta) : Credit.fit(j.meta, ext), StandardCharsets.UTF_8);
                     String fade = j.fade(total);
                     boolean copy = ogg && fade == null && f.codec(ext, source).contains("copy");
-                    for (Way way : copy ? ways : List.of(Way.SEEK)) {
+                    for (Way way : copy ? ways : List.of(Way.AGAIN)) {
                         List<String> c = new ArrayList<>(List.of(ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y"));
                         List<String> range = new ArrayList<>();
                         if (j.start > 0) range.addAll(List.of("-ss", sec(j.start)));
@@ -349,10 +349,10 @@ final class Exporter {
                         if (cover != null) c.addAll(List.of("-map", "2:v:0", "-c:v", "copy", "-disposition:v:0", "attached_pic",
                                 "-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)"));
                         if (fade != null) c.addAll(List.of("-af", fade));
-                        c.addAll(way == Way.AGAIN || fade != null && f == Format.SAME ? again(ext) : f.codec(ext, source));
+                        c.addAll(copy && way == Way.AGAIN || fade != null && f == Format.SAME ? again(ext) : f.codec(ext, source));
                         if (ext.equals("mp3")) c.addAll(List.of("-id3v2_version", "3"));
                         if (ext.equals("m4a")) c.addAll(List.of("-movflags", "+faststart"));
-                        if (way == Way.STRICT) c.addAll(List.of("-copypriorss", "0"));
+                        if (way == Way.STRICT && j.start > 0) c.addAll(List.of("-copypriorss", "0"));
                         if (way == Way.READ) c.addAll(range);
                         c.add(part.toString());
                         try { Tools.run(c, l -> { }, stop); } catch (IOException e) { failed.set(true); throw e; }
