@@ -151,6 +151,8 @@ final class Exporter {
                 Map<Job, Path> covers = type.equals("ogg") || type.equals("opus") ? Map.of() : covers(it, todo, o, tmp, status, cancel);
                 write(todo, audio, covers, o.format, type, it.onlyLook, tmp, status, cancel);
                 o.written += todo.size();
+                Library.saved(link ? it.link() : it.tags.getOrDefault("comment", "").matches("https?://\\S+") ? it.tags.get("comment") : null,
+                        todo.stream().map(j -> new Object[]{j.out, j.mark != null ? j.mark.title : cut && !j.full ? "Intro" : it.title, j.mark != null && !j.mark.artist.isBlank() ? j.mark.artist : it.artist, cut && !j.full ? j.start : null, cut && !j.full ? j.end : null}).toList());
                 log.accept("  Saved " + (todo.size() == 1 ? todo.get(0).out.getFileName() : todo.size() + " files")
                         + (todo.size() < jobs.size() ? " (" + (jobs.size() - todo.size()) + " already there)" : ""));
             } finally { deleteTree(tmp); }

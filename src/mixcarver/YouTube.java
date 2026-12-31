@@ -15,17 +15,21 @@ import java.util.regex.*;
 final class YouTube {
     private YouTube() { }
 
-    static final int MIX_LIMIT = 50, SEARCH_LIMIT = 20, NAMES = 200, RETRIES = 5;
+    static final int MIX_LIMIT = 50, NAMES = 200, RETRIES = 5;
     private static final double ENDLESS = 20e6;
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{11}");
 
     /** Turns pasted text into a Source: a link is opened, anything else is searched for. Null if it can't be used. */
-    static Source source(String text) {
+    static Source source(String text) { return source(text, false, List.of(Search.In.YOUTUBE)); }
+
+    /** lists: words look for playlists instead of songs. in: the sites to look on. */
+    static Source source(String text, boolean lists, List<Search.In> in) {
         String s = text.trim().replace("\"", "");
         if (s.isEmpty()) return null;
         if (s.matches("(?i)([a-z0-9-]+\\.)+[a-z]{2,}/\\S*")) s = "https://" + s; // a link without its beginning
         if (!s.matches("(?i)https?://.*")) {
-            Source r = new Source("ytsearch" + SEARCH_LIMIT + ":" + s, "Search: " + s);
+            Search.Query q = new Search.Query(lists, in, s);
+            Source r = new Source(q.url(), q.title());
             r.search = true;
             return r;
         }
@@ -63,7 +67,7 @@ final class YouTube {
         return null;
     }
 
-    private static List<String> base() throws IOException {
+    static List<String> base() throws IOException {
         return new ArrayList<>(List.of(Tools.need("yt-dlp").toString(), "--ignore-config", "--no-warnings", "--encoding", "utf-8",
                 "--js-runtimes", "deno:" + Tools.need("deno"), "--socket-timeout", "20"));
     }
@@ -71,13 +75,13 @@ final class YouTube {
     /** No list takes this long. Without a limit, a stuck helper program would show "Loading" for ever. */
     private static final int PATIENCE = Integer.getInteger("mixcarver.patience", 300);
 
-    private static Object json(List<String> args, BooleanSupplier cancel) throws IOException, InterruptedException { return parse(raw(args, cancel)); }
+    static Object json(List<String> args, BooleanSupplier cancel) throws IOException, InterruptedException { return parse(raw(args, cancel)); }
 
     private static Object parse(String s) throws IOException {
         try { return Json.parse(s); } catch (RuntimeException e) { throw new IOException("Couldn't understand the site's answer."); }
     }
 
-    private static String raw(List<String> args, BooleanSupplier cancel) throws IOException, InterruptedException {
+    static String raw(List<String> args, BooleanSupplier cancel) throws IOException, InterruptedException {
         List<String> cmd = base();
         cmd.addAll(args);
         StringBuilder b = new StringBuilder();
@@ -108,6 +112,9 @@ final class YouTube {
             it.answer = p;
         } catch (IOException ignored) { /* then the download asks again */ }
     }
+
+    /** What was read about a song, while its links still work, or null. */
+    static Path known(Item it) { Path p = it.answer; return p != null && System.currentTimeMillis() - it.answered < FRESH && Files.exists(p) ? p : null; }
 
     static void forget(Item it) {
         Path p = it.answer;
@@ -144,6 +151,7 @@ final class YouTube {
 
     /** Lists what is behind a link. Fast: details of each video are only fetched when needed. */
     static void load(Source s) throws IOException, InterruptedException {
+        if (s.search) { Search.run(s); return; }
         if (!s.site().youtube()) { other(s); return; }
         if (s.list == null && s.playlist) s.list = param(URI.create(s.url), "list"); // one from the recent links
         s.playlist = s.list != null;
@@ -243,7 +251,7 @@ final class YouTube {
         s.items = items;
     }
 
-    private static void collect(Object o, List<Item> out, boolean yt, int[] lists) {
+    static void collect(Object o, List<Item> out, boolean yt, int[] lists) {
         for (Object e : list(o, "entries")) {
             if (e == null) continue;
             if (list(e, "entries") != null) { collect(e, out, yt, lists); continue; } // channel pages nest their tabs
@@ -276,14 +284,14 @@ final class YouTube {
     }
 
     /** Who put it up. The Internet Archive gives an e-mail address, which has no place in a music file. */
-    private static String who(Object o, String old) {
+    static String who(Object o, String old) {
         String w = nz(Json.str(o, "channel"), nz(Json.str(o, "uploader"), old));
         List<Object> by = list(o, "creators");
         if (w.contains("@") && w.matches("\\S+@\\S+")) w = by == null || by.isEmpty() ? "" : String.valueOf(by.get(0));
         return w.replaceFirst(" - Topic$", "");
     }
 
-    private static void guessNames(Item it) {
+    static void guessNames(Item it) {
         String t = Timestamps.tidyTitle(it.rawTitle);
         String[] at = Timestamps.splitArtist(t);
         it.artist = at == null ? it.channel : at[0];
@@ -342,6 +350,8 @@ final class YouTube {
         if (chapters.size() >= 2) it.lists.put("Chapters", chapters);
         if (desc.size() >= 2) it.lists.put("Description", desc);
         it.use = desc.size() > chapters.size() ? "Description" : chapters.size() >= 2 ? "Chapters" : null;
+
+        Tracklist.read(it, Json.str(o, "description"));
 
         if (it.use == null && it.duration >= Model.LONG && it.page == null) {
             // Fans often post the tracklist as a comment.
@@ -423,7 +433,7 @@ final class YouTube {
         };
         // YouTube sometimes refuses a perfectly good link; asking again gets a fresh one.
         for (int attempt = 1; ; attempt++) {
-            Path known = it.answer != null && System.currentTimeMillis() - it.answered < FRESH && Files.exists(it.answer) ? it.answer : null;
+            Path known = known(it);
             List<String> run = new ArrayList<>(cmd);
             run.addAll(known != null ? List.of("--load-info-json", known.toString()) : List.of("--", it.link()));
             try { Tools.run(run, onLine, cancel); forget(it); break; }
@@ -441,7 +451,7 @@ final class YouTube {
         }
     }
 
-    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(15)).followRedirects(HttpClient.Redirect.NORMAL).build();
+    static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(15)).followRedirects(HttpClient.Redirect.NORMAL).build();
 
     /** Loads the large picture, without YouTube's black bars, once. */
     static byte[] art(Item it) throws InterruptedException {
@@ -473,10 +483,10 @@ final class YouTube {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Object> list(Object o, String k) {
+    static List<Object> list(Object o, String k) {
         return o instanceof Map<?, ?> m && m.get(k) instanceof List<?> l ? (List<Object>) l : null;
     }
-    private static double num(Object o, String k) { return o instanceof Map<?, ?> m && m.get(k) instanceof Double d ? d : 0; }
+    static double num(Object o, String k) { return o instanceof Map<?, ?> m && m.get(k) instanceof Double d ? d : 0; }
     private static double d(String s) { try { return Double.parseDouble(s); } catch (NumberFormatException e) { return -1; } }
     static String nz(String s, String d) { return s == null || s.isBlank() ? d : s; }
 }

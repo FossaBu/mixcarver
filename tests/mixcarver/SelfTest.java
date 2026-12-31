@@ -154,7 +154,7 @@ public final class SelfTest {
         eq("unknown site", Trouble.of(odd, null, "Unsupported URL: https://example.com/").why, "The app found no audio on this page. Example.com may not be supported.");
         eq("slow down", Trouble.of(sc, null, "HTTP Error 429: Too Many Requests").stop, true);
         eq("youtube 404", Trouble.of(null, "HTTP Error 404: Not Found").title, "Not found");
-        eq("search", YouTube.source("some \"words\"").url, "ytsearch20:some words");
+        eq("search", YouTube.source("some \"words\"").url, "search:songs:YOUTUBE:some words");
 
         eq("name", Exporter.name("{nn} - {artist} - {title}", "", "Aa/Bb", "X.Y.Z.", ""), "Aa_Bb - X.Y.Z");
         eq("name tokens in data", Exporter.name("{artist} - {title}", "", "{title}", "$1 x", ""), "{title} - $1 x");

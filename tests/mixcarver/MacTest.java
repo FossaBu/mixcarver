@@ -16,6 +16,9 @@ public final class MacTest {
     public static void main(String[] a) throws Exception {
         Path shots = Files.createDirectories(Path.of(a[0]));
         for (boolean dark : new boolean[]{true, false}) look(shots, dark);
+        try (AutoCloseable w = Os.awake()) { Thread.sleep(700); ok("the Mac is kept awake", ProcessHandle.current().children().anyMatch(p -> p.info().command().orElse("").endsWith("caffeinate"))); }
+        Thread.sleep(700); ok("and may sleep again", ProcessHandle.current().children().noneMatch(p -> p.info().command().orElse("").endsWith("caffeinate")));
+        ok("name for phones: " + Phones.name(), !Phones.name().isBlank() && !Phones.name().contains(".local"));
         if (a.length > 1) System.exit(bad);
         for (String n : List.of("yt-dlp", "ffmpeg", "deno", "uv")) {
             if (Tools.find(n) == null || !Tools.find(n).startsWith(Tools.OWN)) Tools.install(n, (s, p) -> { });
@@ -36,6 +39,7 @@ public final class MacTest {
         // Half a minute of real music, because engines guess differently about what a test tone is: "Bags of Water" by Josh Woodward, CC BY 3.0, from the Internet Archive.
         Tools.run(List.of(Tools.need("yt-dlp").toString(), "--playlist-items", "1", "-f", "bestaudio/best", "-o", dir.resolve("whole").toString(), "https://archive.org/details/jamendo-130638"), l -> { }, () -> false);
         Tools.run(List.of(Tools.need("ffmpeg").toString(), "-loglevel", "error", "-y", "-ss", "60", "-t", "30", "-i", dir.resolve("whole").toString(), "-map", "0:a:0", "-ar", "44100", "-ac", "2", song.toString()), l -> { }, () -> false);
+        Files.copy(dir.resolve("whole"), Tools.HOME.resolve("song"), StandardCopyOption.REPLACE_EXISTING); // for LibraryTest
         float[] mix = sound(song);
         Map<String, float[]> first = null;
         Map<String, Double> usual = new HashMap<>(); // the standard engine against itself: it starts at random places, so no two runs are the same
@@ -145,7 +149,11 @@ public final class MacTest {
             g.scale(2, 2); c.printAll(g); g.dispose();
             try { ImageIO.write(b, "png", shots.resolve("window-" + (dark ? "dark" : "light") + ".png").toFile()); } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
             ok("window " + c.getSize(), c.getWidth() > 1000);
-            app[0].frame.dispose();
+            app[0].showQueue();
+            Container q = app[0].queueBox.getContentPane(); BufferedImage k = new BufferedImage(q.getWidth() * 2, q.getHeight() * 2, BufferedImage.TYPE_INT_RGB);
+            Graphics2D h = k.createGraphics(); h.scale(2, 2); q.printAll(h); h.dispose();
+            try { ImageIO.write(k, "png", shots.resolve("queue-" + (dark ? "dark" : "light") + ".png").toFile()); } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+            app[0].queueBox.dispose(); app[0].frame.dispose();
         });
     }
 }

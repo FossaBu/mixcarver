@@ -127,14 +127,16 @@ final class Pictures {
 
     // ------------------------------------------------------------------ choosing
 
-    void menu(Song s, Component on, int x, int y, Frame frame) {
+    /** The choices for a song. page opens where it comes from, and is null for a file. */
+    JPopupMenu menu(Song s, Frame frame, Runnable page) {
         JPopupMenu m = new Theme.Menu();
+        if (page != null) { m.add(Ui.menu("Open source page", page)); m.addSeparator(); }
         m.add(Ui.menu("View larger", () -> open(s, frame, null)));
         m.addSeparator();
         m.add(Ui.menu("Choose image file…", () -> choose(s, frame)));
         m.add(Ui.menu("Search Deezer", () -> search(s)));
         m.add(Ui.menu(s.mark == null ? "Use the original picture" : "Use the picture of the mix", () -> own(s)));
-        m.show(on, x, y);
+        return m;
     }
 
     private void done(Song s) { s.item.edited = true; later(); }

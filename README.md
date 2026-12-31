@@ -99,13 +99,39 @@ If any are missing, the app offers to download them when you first add a link or
 **If downloads start failing, press Update engine first.** Sites change often, and yt-dlp releases follow.
 
 ## Use
-1. **Links and files**: paste a playlist, album, song or channel link, or type words to search, and press Enter. A link to a song *inside* a playlist loads the playlist with only that song ticked.
+1. **Links and files**: paste a playlist, album, song or channel link, or type words to [search](#searching), and press Enter. A link to a song *inside* a playlist loads the playlist with only that song ticked.
    For music you already have, press **Add files** or **Add folder**, or drop files, folders and `.cue` sheets anywhere on the window. It reads MP3, M4A, AAC, FLAC, WAV, AIFF, OGG and OPUS. They appear together as *Files on this Mac*. Your original files are never changed.
 2. **Songs**: tick what you want. *Only selected* unticks everything else. Select one or more to see their tracks.
 3. **Tracks and stems**: double-click an artist, title or start time to change it, and click a picture to see it large. A mix shows the tracks it will be cut into: untick the ones you don't want. Press **+ Stems** on any song you want split.
 4. Choose the format and press **Download** or, for files, **Save**.
 
 The save folder, format and *Square* are remembered separately for links and for files.
+
+### Searching
+Type words instead of a link. Under the box, choose what to find and where:
+- **Songs** searches YouTube, SoundCloud, Mixcloud and HearThis.at. Mixcloud and HearThis.at are mostly long mixes and radio shows. Tick the results you want.
+- **Playlists** searches YouTube's playlists and the recordings of the Internet Archive, such as concerts and albums. Double-click one to open it.
+- The button next to it switches each site on or off, down to a single one. It always lists all five, and greys out those that can't find what you chose. One site gives up to 20 results at a time, and several give up to 10 each. **Show more** adds the next ones to the end of the list, and what you ticked stays ticked. Press it as often as you like, until the sites have no more. If a site doesn't answer, the app says so and shows the others.
+
+SoundCloud only gives out 30 seconds of some songs, which are marked *Preview only*. Some others are copy-protected, which shows when you select them. Your words are sent to the sites that are switched on, and to no others. Bandcamp and Audius can't be searched here, but their links work.
+
+### Hearing how a song starts
+Click the play sign at the end of a song's row to hear its first 30 seconds, and click it again to stop. For a song behind a link, the app first downloads just that part in low quality, usually less than 1 MB. That takes about 5 to 15 seconds, or less if the song's details have already loaded. These pieces are deleted when you close the app, and they are never used for saving.
+
+To see where a song comes from, right-click it and choose **Open source page**. Its page opens in your browser.
+
+### Finding a song in the list
+Type in **Find in this list**, above the songs, or press Cmd+F. Only the songs with all your words in them are shown, and tracks inside a mix count too. Nothing is searched online. *Tick all* then ticks just what is shown. Ticked songs that are hidden are still saved, and the app says how many there are. Press Esc to see the whole list again.
+
+### Saving many songs later
+**Add to queue** keeps the ticked songs with everything you chose: cuts, names, covers, fades, stems, format and folder. It then clears the ticks, so you can go on with the next songs. Press **Queue** and **Start queue** when you're ready, for example before going to bed.
+- Changing a song in the list afterwards doesn't change it in the queue. If you add a song that already waits, the app asks whether to replace it or keep both.
+- The queue is kept when the app closes, crashes or the power goes. It goes on with the first song that isn't finished.
+- You can add songs while it runs, and stop it after the song it is working on.
+- If a site asks for fewer requests or can't be reached, its songs wait and the others go on. After a few tries they stay in the queue for next time.
+- The computer doesn't go to sleep by itself while the queue runs. It stops when less than 1 GB is free.
+- Stems you made earlier with other settings are never replaced by the queue. Both versions are kept.
+- A file that was changed after you added it is skipped, because the cuts may no longer fit.
 
 ### Keeping your work
 Your files, ticks, edits, cuts and stem choices are saved every few seconds, so they come back after a crash. That includes cuts you are still making in *Listen and cut*, which come back as *Recovered cuts*.
@@ -116,13 +142,17 @@ When you close the app, it asks whether to keep your work for next time or clear
 - For links, timestamps are taken from the description or the video's chapters, whichever lists more tracks. For videos over 10 minutes with neither, the top comments are searched.
 - For files, they are taken from chapters in the file, a `.cue` sheet, or a `.txt` file with the same name.
 - *Paste timestamps* accepts most tracklist layouts, including lists of track lengths that add up to the whole length.
-- *Listen and cut* is for mixes without a track list. It plays the mix and shows its sound as a picture. Press **Cut here** (or M) where a new track starts, then drag a cut or use the 0.1 second buttons to fine-tune it, and type the names.
+- **Listen and cut**, the coloured button at the top right of *Tracks and stems*, lets you hear a whole song or mix. It is also for cutting mixes without a track list. It plays the mix and shows its sound as a picture. Press **Cut here** (or M) where a new track starts, then drag a cut or use the 0.1 second buttons to fine-tune it, and type the names.
   - **Play** goes on through all the cuts. **Play this track** plays only the selected track and stops at the next cut. A click in the picture plays on from there.
   - Drag the play line to hear where you are. This pauses playing. The music keeps its own pitch however slowly or fast you drag, and dragging backwards plays it in reverse. Very fast drags play short stretches of it instead. When you stop moving, the sound stops too, even with the button still down.
-  - Zoom the lower picture with the mouse wheel or the Zoom buttons, from 10 minutes down to 2 seconds. Drag the grip under it to make it taller.
+  - Zoom the lower picture with the mouse wheel or the Zoom buttons, from 10 minutes down to 2 seconds. It starts at 20 seconds for every song. Drag the grip under it to make it taller.
   - Tick *Fade in* or *Fade out* and set the seconds to fade the selected tracks. **Same for every track** fades them all. You hear the fades when you play the mix, and the picture shows them. **Play the fade out** plays only that part of a track. With *Same as the file* or *M4A*, tracks with a fade are encoded once more at high quality, because sound that changes can't be copied as it is. The others are still copied without loss.
   - *Speed* plays from half to four times as fast at the same pitch. It doesn't change what is saved.
   - Nothing is streamed: a song from a link is downloaded in full first, and saving uses that same download. It is kept, so it isn't downloaded again the next time, until you choose **Clear** when closing the app. While this window is open, it also uses about 170 MB of disk space for each hour of sound.
+- For Mixcloud, the app also reads the track times on the mix's page. They can be a few seconds off, or miss songs, so nothing is cut by them until you tick *Cut into tracks* or check them in *Listen and cut*. Parts without a known song are called *Unknown*.
+- A coloured tag next to *Listen and cut* shows when a mix has track times or a tracklist. Click it to see the songs. In the song list, *Tracklist* or *Track times* says the same.
+- Some pages list the songs without times. In *Listen and cut* that list is next to your cuts, and each new cut is named after the next song. Double-click a song there to give its name to the selected track.
+- Comments that people left at a moment of the song, on SoundCloud and YouTube, show as purple dots on the upper picture in *Listen and cut*. Hover over one to read it, or untick *comments* to hide them. They are only a help and never become cuts. Names aren't shown or kept.
 - *More > Load a .cue or text file* reads a cue sheet from your Mac.
 - *More > Swap artist and title* fixes lists written as "Title - Artist".
 - *Shift cuts* moves every cut by a number of seconds.
@@ -148,7 +178,7 @@ For files:
 
 ## Output
 - Playlists and albums: `<Save to>\<Playlist>\01 - Artist - Title.mp3`. A complete download also gets an `.m3u8`.
-- Single songs from links: `<Save to>\Singles\`
+- Single songs from links, and songs picked from a search: `<Save to>\Singles\`
 - Files: `<Save to>\Artist - Title.mp3`, with the track number first if the file has one.
 - Mixes: their own folder, one file per track. *Also keep the uncut mix* adds the whole file with chapters and a `.cue`, and puts the tracks in `Tracks\`.
 
@@ -160,6 +190,7 @@ The **+ Stems** button on each song is separate from the tick that saves it, so 
 - Select one or more (hold Shift or Cmd, or press *Select all*) and set the type, quality, format and the parts to keep underneath. A change applies to every selected song that has stems on.
 - To treat songs differently, select them separately.
 - To split a file on this Mac without saving a copy, untick it and leave its stems on. The stems go next to the original.
+- **Measure songs for the planned player app** is off unless you turn it on, by clicking *Runs on*. The app then notes how each song's stems sound while it splits them: rhythm, notes, tone and loudness, but no sound itself. It also lists the files it saves and the links they came from. A player that is planned for later can use this to find songs that share something you like. It adds 2 to 3 seconds and about 150 KB a song. Everything stays on your Mac in `~/.mixcarver/library`; delete that folder to remove it. Splitting into 4 or 6 stems tells the player more than only vocals and instrumental.
 - **Runs on** shows whether the graphics part of the Apple chip or the processor does the work. Click it to measure again, or to choose [another engine](#two-stem-engines) or the processor.
 
 Types:
@@ -187,13 +218,32 @@ Both run the same Demucs models. Click **Runs on** next to the stem options to c
 
 To compare them, split the same song with each. The app asks about stems that already exist, so use a copy of the song with another name for the second one.
 
+## Split songs for your phone
+[Mixcarver for Android](https://github.com/FossaBu/mixcarver-android), an early version of the app for phones, can send songs to this computer to be split, and gets the stems back. That is much faster than on the phone, and the phone stays cool. There is no ready-made download of it yet; its page says how to build it.
+
+1. Set up stems here first: tick **Split into stems** and press **Install**.
+2. Connect the two: use the same Wi-Fi. The phone's hotspot works too. A USB cable with **USB tethering** may not work: many phones use a method for it that macOS doesn't support.
+3. Press **Phone…** at the top right, then **Pair a phone**.
+4. On the phone, open **Settings** in Mixcarver and tap **Connect** next to *Computer*, under *Stems*.
+5. Check that both show the same six digits, and press **Yes, the same** on both.
+
+The first time, macOS may ask whether Mixcarver may find devices on your local network. Allow it, or the phone won't be found. You can change this later in **System Settings > Privacy & Security > Local Network**.
+
+Mixcarver has to be open here for the phone to use it. If it is busy with its own work, the phone waits. **Cancel** stops the phone's song too.
+
+- It is off until you pair a phone. **Phone…** also lets you switch it off or remove a phone.
+- **If they don't find each other:** some routers, and most guest and public Wi-Fi networks, keep devices apart. Use the phone's hotspot there. The Mac may then use the phone's mobile data for its internet.
+- Songs are encrypted on the way and don't go over the internet. The copies made here are deleted after each song. Paired phones are kept in `~/.mixcarver/phones.json`.
+
+This is new: it has been tested with one phone and a Windows PC, but not with a Mac yet.
+
 ## Sponsor messages
 Sponsor messages spoken in a mix are part of the audio. Untick them, or cut around them, in the track list.
 
 ## Sites
 | Site | What works |
 |---|---|
-| YouTube, YouTube Music | Songs, playlists, albums, mixes, channels and search |
+| YouTube, YouTube Music | Songs, playlists, albums, mixes and channels |
 | SoundCloud | Songs, sets and artist pages. Some songs are previews or locked |
 | Bandcamp | Songs and albums, as the stream the page plays |
 | Mixcloud | Shows, playlists and user pages |

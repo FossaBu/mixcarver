@@ -9,7 +9,7 @@ import java.util.function.*;
 final class Mlx {
     private Mlx() { }
 
-    private static final String VERSION = "1.6.1"; // fixed, because RUN uses an inside part of it for the progress
+    static final String VERSION = "1.6.1"; // fixed, because RUN uses an inside part of it for the progress
 
     /** Chosen by the user. */
     static volatile boolean chosen;

@@ -18,13 +18,26 @@ final class Model {
         boolean single;           // the answer was one song, not a list
         boolean restored;         // from the last time the app was open, and not shown yet
         List<Item> items;         // null until loaded
+        List<Found> found = List.of(); // what a search for playlists gave
         volatile boolean loading;
         Trouble error;            // why nothing could be loaded
         Trouble note;             // why only the linked song was loaded, not the list it was in
         Source(String url, String title) { this.url = url; this.title = title; }
         static Source files() { Source s = new Source("files:", "Files on this " + Os.PC); s.local = true; s.items = new ArrayList<>(); return s; }
         Site site() { return Site.of(url); }
+        /** A search for playlists: it has no songs of its own, only lists to open. */
+        boolean lists() { Search.Query q = Search.of(url); return q != null && q.lists(); }
+        /** A search on several sites, so each result has to say where it is from. */
+        boolean mixed() { Search.Query q = Search.of(url); return q != null && q.in().size() > 1; }
+        String missed;            // the sites that didn't answer a search
+        final Map<Search.In, Integer> asked = new EnumMap<>(Search.In.class); // how many batches of results each site has given, or Search.END
+        boolean more;             // the next ones are on their way
         @Override public String toString() { return title; }
+    }
+
+    /** A playlist that was searched for. */
+    record Found(String title, String by, String url) {
+        String about() { Site s = Site.of(url); return (s.youtube() ? "Playlist" : "Recording") + (by.isBlank() ? "" : " by " + by) + " · " + s.name(); }
     }
 
     /** One song or video behind a link, or one audio file on this PC. */
@@ -58,7 +71,10 @@ final class Model {
         boolean onlyLook;         // true while saving again for a new cover alone
         final Map<String, List<Mark>> lists = new LinkedHashMap<>(); // where timestamps came from -> tracks
         String use;               // key into lists
+        volatile List<Comments.Note> comments; // what people wrote about moments in it, once asked for
+        List<String> tracklist = new ArrayList<>(); // what is played in it, if its page says so without times
 
+        volatile Path start;       // of a link: its first seconds, to hear what it is
         volatile Path audio;       // of a link: already downloaded, to listen to while cutting it by hand
         volatile boolean audioM4a; // whether that is the kind an M4A is made from
         Map<String, Object> saved; // of a file: the changes kept from last time, until the file has been read
@@ -89,7 +105,7 @@ final class Model {
         /** Songs often have chapters like "Chorus", so only long ones are cut without being asked. */
         boolean cut() {
             if (marks().isEmpty()) return false;
-            return cutChoice != null ? cutChoice : marks().size() >= 2 && duration >= LONG;
+            return cutChoice != null ? cutChoice : marks().size() >= 2 && duration >= LONG && !use.equals(Tracklist.MIXCLOUD);
         }
 
         /** Keeps the stems choice when this turns out to be a mix, or changes between being cut and being saved whole. */

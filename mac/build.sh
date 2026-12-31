@@ -26,6 +26,7 @@ put LSApplicationCategoryType string public.app-category.music
 put NSAppSleepDisabled bool true
 for f in Desktop Documents Downloads RemovableVolumes; do put "NS${f}FolderUsageDescription" string "Mixcarver reads the music you add from here and saves to the folder you choose."; done
 /usr/libexec/PlistBuddy -c "Delete :NSRemovableVolumesFolderUsageDescription" "$PLIST"
+put NSLocalNetworkUsageDescription string "Mixcarver looks for the phones you paired on your local network, to split songs for them."
 put NSRemovableVolumesUsageDescription string "Mixcarver reads the music you add from here and saves to the folder you choose."
 
 # "-" is a signature without a name, which an Apple chip insists on. With a paid Apple developer account: SIGN="Developer ID Application: ..."

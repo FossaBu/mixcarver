@@ -16,7 +16,7 @@ final class Session {
     private FileChannel lock;
     private String last = "";
 
-    private Session(Path dir) { this.dir = dir; file = dir.resolve("work.json"); }
+    Session(Path dir) { this.dir = dir; file = dir.resolve("work.json"); }
 
     /** Null if another Mixcarver window already keeps its work there, or it can't be written. Tests keep nothing unless they name a folder. */
     static Session open() {
@@ -56,7 +56,9 @@ final class Session {
         tidy(pictures.keySet());
     }
 
-    private void put(Path to, byte[] b) throws IOException {
+    Path at(String name) { return dir.resolve(name); }
+
+    void put(Path to, byte[] b) throws IOException {
         Path part = dir.resolve(to.getFileName() + ".part");
         Files.write(part, b, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE, StandardOpenOption.SYNC);
         Files.move(part, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -65,7 +67,7 @@ final class Session {
     synchronized void clear() throws IOException { Files.deleteIfExists(file); last = ""; tidy(Set.of()); Exporter.deleteTree(songs()); }
 
     /** Deletes pictures nothing uses any more. */
-    private void tidy(Set<String> keep) {
+    void tidy(Set<String> keep) {
         try (var st = Files.newDirectoryStream(dir, "*.img")) { for (Path p : st) if (!keep.contains(p.getFileName().toString())) Files.deleteIfExists(p); }
         catch (IOException | DirectoryIteratorException ignored) { }
     }
@@ -76,11 +78,12 @@ final class Session {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("url", s.url); m.put("title", s.title); m.put("wanted", s.wantedId); m.put("list", s.list);
         m.put("local", s.local); m.put("playlist", s.playlist); m.put("album", s.album); m.put("search", s.search); m.put("single", s.single);
+        if (!s.asked.isEmpty()) { Map<String, Object> n = new LinkedHashMap<>(); s.asked.forEach((k, v) -> n.put(k.name(), v)); m.put("asked", n); }
         m.put("items", s.items.stream().map(i -> item(i, i == drafted ? draft : null, pics)).toList());
         return m;
     }
 
-    private static Map<String, Object> item(Item i, List<Cutter.Row> draft, Map<String, byte[]> pics) {
+    static Map<String, Object> item(Item i, List<Cutter.Row> draft, Map<String, byte[]> pics) {
         if (i.saved != null) { cover(i.savedPics, pics); return i.saved; } // not read yet, or it can't be read now, so what was kept stays
         Map<String, Object> m = new LinkedHashMap<>();
         if (i.file != null) m.put("file", i.file.toString());
@@ -97,6 +100,7 @@ final class Session {
             Map<String, Object> lists = new LinkedHashMap<>();
             if (i.detailed) i.lists.forEach((k, v) -> lists.put(k, v.stream().map(x -> mark(x, x.start, x.artist, x.title, x.fadeIn, x.fadeOut, pics)).toList()));
             m.put("lists", lists);
+            if (!i.tracklist.isEmpty()) m.put("tracklist", i.tracklist);
             if (draft != null && draft.size() > 1) m.put("draft", draft.stream().map(r -> mark(r.from, r.start, r.artist, r.title, r.fadeIn, r.fadeOut, pics)).toList());
         }
         return m;
@@ -115,10 +119,12 @@ final class Session {
     private static void look(Map<String, Object> m, Cover c, Stems.Pick p, Map<String, byte[]> pics) {
         if (c.pick != Cover.Pick.AUTO) m.put("cover", c.pick.name());
         if (c.pick == Cover.Pick.CUSTOM && c.custom != null) { String n = name(c.custom); pics.put(n, c.custom); m.put("picture", n); }
-        if (p.recipe != null) {
-            Stems.Recipe r = p.recipe;
-            m.put("stems", new LinkedHashMap<>(Map.of("on", p.on, "kind", r.kind().name(), "parts", r.parts(), "quality", r.quality().name(), "format", r.format().name())));
-        }
+        if (p.recipe != null) m.put("stems", recipe(p));
+    }
+
+    static Map<String, Object> recipe(Stems.Pick p) {
+        Stems.Recipe r = p.recipe;
+        return new LinkedHashMap<>(Map.of("on", p.on, "kind", r.kind().name(), "parts", r.parts(), "quality", r.quality().name(), "format", r.format().name()));
     }
 
     private static void cover(Map<String, byte[]> from, Map<String, byte[]> pics) { if (from != null) pics.putAll(from); }
@@ -137,13 +143,14 @@ final class Session {
         Source s = local ? Source.files() : new Source(Json.str(m, "url"), or(Json.str(m, "title"), ""));
         s.wantedId = Json.str(m, "wanted"); s.list = Json.str(m, "list");
         s.playlist = Json.bool(m, "playlist"); s.album = Json.bool(m, "album"); s.search = Json.bool(m, "search"); s.single = Json.bool(m, "single");
+        if (m.get("asked") instanceof Map<?, ?> n) for (Search.In i : Search.In.values()) if (n.get(i.name()) instanceof Number x) s.asked.put(i, x.intValue());
         s.restored = !local;
         s.items = new ArrayList<>();
         for (Map<String, Object> x : maps(m.get("items"))) try { s.items.add(item(x)); } catch (RuntimeException e) { /* one bad entry mustn't cost the others */ }
         return s;
     }
 
-    private Item item(Map<String, Object> m) {
+    Item item(Map<String, Object> m) {
         String f = Json.str(m, "file");
         Item i = new Item(f == null ? null : Paths.get(f));
         i.checked = Json.bool(m, "checked");
@@ -176,6 +183,8 @@ final class Session {
         look(m, i.cover, i.stems);
         i.lists.clear();
         Json.obj(m, "lists").forEach((k, v) -> i.lists.put(k, marks(v)));
+        i.tracklist = new ArrayList<>();
+        if (m.get("tracklist") instanceof List<?> l) for (Object x : l) i.tracklist.add(String.valueOf(x));
         i.use = Json.str(m, "use");
         if (!i.lists.containsKey(i.use)) i.use = i.lists.isEmpty() ? null : i.lists.keySet().iterator().next();
         List<Mark> draft = marks(m.get("draft"));
@@ -199,10 +208,14 @@ final class Session {
         if (c.pick == Cover.Pick.CUSTOM && (c.custom = picture(Json.str(m, "picture"))) == null) c.pick = Cover.Pick.AUTO;
         Map<String, Object> s = Json.obj(m, "stems");
         if (s.isEmpty()) return;
+        p.recipe = recipe(s);
+        p.on = Json.bool(s, "on");
+    }
+
+    static Stems.Recipe recipe(Map<String, Object> s) {
         Stems.Kind kind = pick(Stems.Kind.values(), Json.str(s, "kind"), Stems.Kind.VOCALS);
         List<String> parts = s.get("parts") instanceof List<?> l ? l.stream().map(String::valueOf).filter(kind.parts::contains).toList() : List.of();
-        p.recipe = new Stems.Recipe(kind, parts.isEmpty() ? kind.parts : parts, pick(Stems.Quality.values(), Json.str(s, "quality"), Stems.Quality.NORMAL), pick(Stems.Format.values(), Json.str(s, "format"), Stems.Format.FLAC));
-        p.on = Json.bool(s, "on");
+        return new Stems.Recipe(kind, parts.isEmpty() ? kind.parts : parts, pick(Stems.Quality.values(), Json.str(s, "quality"), Stems.Quality.NORMAL), pick(Stems.Format.values(), Json.str(s, "format"), Stems.Format.FLAC));
     }
 
     private final Map<String, byte[]> loaded = new HashMap<>(); // the same picture is often on many tracks

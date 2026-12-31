@@ -100,7 +100,7 @@ public final class CutterTest {
         Thread.sleep(300); WindowTest.shot(app.frame, "app");
         SwingUtilities.invokeLater(() -> app.listenBtn.doClick());
         WindowTest.until("window", 10, () -> open() != null);
-        Cutter c = open();
+        Cutter c = open(); near("opens at 20 seconds", c.close.span(), 20, 0);
         Thread.sleep(1500);
         WindowTest.ui(() -> { c.go(103); c.cut(); c.cut(); });
         WindowTest.check("not twice", c.rows.size(), 2);
