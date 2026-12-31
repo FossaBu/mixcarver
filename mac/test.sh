@@ -22,6 +22,8 @@ t TracklistTest mixcarver.TracklistTest || bad=1
 t SiftTest -Dmixcarver.session="$W/s1" mixcarver.SiftTest "$SHOTS" || bad=1
 t CommentsTest -Dmixcarver.session="$W/s2" mixcarver.CommentsTest "$W/noise.mp3" "$SHOTS" || bad=1
 t CreditTest mixcarver.CreditTest "$W/credit" || bad=1
+t FileTest mixcarver.FileTest "$W/file" || bad=1
+t FadeTest mixcarver.FadeTest "$W/fade" || bad=1
 t PackTest mixcarver.PackTest "$W/pack" || bad=1
 t ArtistTest -Dmixcarver.session="$W/s3" mixcarver.ArtistTest "$W/noise.mp3" "$SHOTS" || bad=1
 t MeasureTest mixcarver.MeasureTest "$W/measure" || bad=1

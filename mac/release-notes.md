@@ -31,6 +31,7 @@ It does what Mixcarver 2.6.0 for Windows does: save songs and playlists from lin
 **Smaller changes**
 - Point at a comment's dot in *Listen and cut* and its text shows at once
 - **Add to list when done** puts finished stems in your list, so you can go on with them right away
+- Tracks cut from OGG and OPUS files are checked after cutting, because the newest ffmpeg can cut them wrongly. In beta 2, tracks after the first could come out wrong or silent
 
 ### New since 2.5.0 beta 1
 
