@@ -16,12 +16,21 @@ Windows app that saves playlists, albums and songs you have the right to keep, c
 
 ![The Mixcarver window in four steps: add music, tick to save, select songs to cut or split them, save](docs/overview.png)
 
+### Search, and hear how a song starts
+Type words instead of a link to search several music sites. Find songs in a long list by name, and hear the first 30 seconds before you save anything.
+
+![Searching for an artist with only the Internet Archive switched on, and finding a song in the list by part of its name, with a play button at the end of each row](docs/search.png)
+
 ### Cut a long mix into tracks
 It uses the timestamps that come with the mix, a `.cue` file, or a track list you paste in. If there is none, play the mix in the app and mark the cuts by ear.
 
 ![A long mix cut into six tracks at their start times](docs/cut.png)
 
 ![Listen and cut: the mix shown as sound waves. Drag the play line to hear it, zoom in, and press Cut here](docs/listen.png)
+
+If the page only lists the songs, without times, each cut you make takes the next name. Comments that people left at a moment show as dots.
+
+![Listen and cut with a tracklist next to the cuts, and comments as dots on the upper picture](docs/tracklist.png)
 
 ### Split songs into stems
 Get the vocals, drums, bass and the rest as separate files. Each song can have its own settings.
@@ -33,12 +42,17 @@ Use your own picture, search Deezer, or keep the original.
 
 ![Clicking a track's cover opens it large, with buttons to change it](docs/covers.png)
 
+### Save many songs later
+Add songs to the queue with everything you chose, and start them all at once, for example overnight.
+
+![The Add to queue button, and the queue window with finished and waiting songs](docs/queue.png)
+
 ### Easy troubleshooting
 If a link won't load, select it to see the reason and what to try next.
 
 ![A link that failed, with the reason and what to do next](docs/links.png)
 
-<sub>Music and covers shown: songs from *Ashes* and *The Shade From Our Trees* by [Josh Woodward](https://www.joshwoodward.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). For these pictures, six of the songs were joined into one mix and "Let It In" was split into stems. Josh Woodward isn't connected with this app.</sub>
+<sub>Music and covers shown: songs from *Ashes* and *The Shade From Our Trees* by [Josh Woodward](https://www.joshwoodward.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). For these pictures, six of the songs were joined into one mix and "Let It In" was split into stems. The comments shown are made up. Josh Woodward isn't connected with this app.</sub>
 
 ## Requirements
 
