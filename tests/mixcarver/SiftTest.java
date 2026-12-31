@@ -38,6 +38,11 @@ public final class SiftTest {
         LinksTest.ui(() -> app.siftBox.setText(""));
         check("and afterwards", app.items.getSelectedRow() == 4 && app.chosen.equals(List.of(s.items.get(4))));
 
+        LinksTest.ui(() -> { LinksTest.button(app.frame, "None").doClick(); app.items.setRowSelectionInterval(1, 1); LinksTest.button(app.frame, "Selected").doClick(); app.items.setRowSelectionInterval(3, 4); LinksTest.button(app.frame, "Selected").doClick(); });
+        check("Selected adds to the ticks", app.ticked().equals(List.of(s.items.get(1), s.items.get(3), s.items.get(4))));
+        LinksTest.ui(() -> LinksTest.button(app.frame, "All").doClick()); check("All", app.ticked().size() == 5);
+        LinksTest.ui(() -> { LinksTest.button(app.frame, "None").doClick(); app.items.setRowSelectionInterval(4, 4); }); check("None", app.ticked().isEmpty());
+
         LinksTest.ui(() -> { app.siftBox.setText("host"); app.itemModel.tick(i -> true); });
         check("ticking only what is shown", app.ticked().size() == 2 && !s.items.get(0).checked);
         LinksTest.ui(() -> app.siftBox.setText("moby"));

@@ -2,6 +2,14 @@
 
 It does what Mixcarver 2.5.0 for Windows does: save songs and playlists from links, cut long mixes into tracks, and split songs into stems.
 
+### New since 2.5.0 beta 1
+
+- Buttons have icons, and the less used ones are plainer, so the window is easier to read
+- The tick buttons above the songs are now **All**, **None** and **Selected**. *Selected* adds the songs you selected and leaves the other ticks alone
+- **Same for every track** in *Listen and cut* is a tick box: while it is on, all tracks share the same fades
+- Splitting into stems starts with **Vocals + instrumental**. If you pick another kind, the app remembers it
+- The button to choose which sites to search no longer cuts off long names
+
 ### New since 2.4.1 beta 1
 
 **Search and listen**

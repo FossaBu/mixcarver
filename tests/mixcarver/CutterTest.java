@@ -78,8 +78,12 @@ public final class CutterTest {
             c.table.setRowSelectionInterval(2, 2); WindowTest.check("unticked for another", c.inBox.isSelected() + " " + c.outBox.isSelected(), "false false");
             c.table.setRowSelectionInterval(0, 1); WindowTest.check("the first of several", c.inBox.isSelected(), false);
             c.outTime.setValue(3.0); c.outBox.doClick(); WindowTest.check("only what was changed", c.model.getValueAt(0, 5) + "|" + c.model.getValueAt(1, 5), "out 3 s|in 2 s, out 3 s");
-            c.table.setRowSelectionInterval(1, 1); c.everyBtn.doClick(); WindowTest.check("all", c.model.getValueAt(0, 5) + "|" + c.model.getValueAt(2, 5), "in 2 s, out 3 s|in 2 s, out 3 s");
+            c.table.setRowSelectionInterval(1, 1); c.everyBox.doClick(); WindowTest.check("all", c.model.getValueAt(0, 5) + "|" + c.model.getValueAt(2, 5), "in 2 s, out 3 s|in 2 s, out 3 s");
+            c.table.setRowSelectionInterval(0, 0); c.outTime.setValue(5.0); WindowTest.check("shared while ticked", c.model.getValueAt(1, 5) + "|" + c.model.getValueAt(2, 5), "in 2 s, out 5 s|in 2 s, out 5 s");
+            int n = c.rows.size(); c.go((s + e) / 2); c.cut(); int r = c.table.getSelectedRow(); WindowTest.check("a new cut shares them", c.rows.size() + " " + c.model.getValueAt(r, 5), n + 1 + " in 2 s, out 5 s"); c.remove();
+            c.table.setRowSelectionInterval(0, 0); c.outTime.setValue(3.0); c.everyBox.doClick(); WindowTest.check("unticking changes nothing", c.model.getValueAt(1, 5) + "|" + c.model.getValueAt(2, 5), "in 2 s, out 3 s|in 2 s, out 3 s");
             c.table.setRowSelectionInterval(0, 0); c.inBox.doClick(); c.outBox.doClick(); WindowTest.check("off again", c.model.getValueAt(0, 5), "");
+            WindowTest.check("one by one again", c.model.getValueAt(1, 5), "in 2 s, out 3 s");
             WindowTest.check("no fade out to play", c.fadeBtn.isEnabled(), false); c.table.setRowSelectionInterval(1, 1);
             for (double f : new double[]{1, 3, 8}) { c.outTime.setValue(f); c.fadeBtn.doClick(); near("starts before a fade of " + f, c.player.at(), e - f - 2, 0.3); }
             c.outTime.setValue(3.0);

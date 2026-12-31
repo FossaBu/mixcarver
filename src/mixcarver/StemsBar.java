@@ -27,7 +27,7 @@ final class StemsBar extends JPanel {
     private final Preferences prefs;
     private final JCheckBox on = Ui.check("Split into stems", false);
     private final JLabel about = Ui.muted(" ");
-    private final JButton engine = Ui.small("…", e -> hardware());
+    private final JButton engine = Ui.quiet("…", Glyph.CHIP, e -> hardware());
     private final JComboBox<Kind> kind;
     private final JComboBox<Quality> quality;
     private final JComboBox<Stems.Format> format;
@@ -44,7 +44,7 @@ final class StemsBar extends JPanel {
     StemsBar(Host host, Preferences prefs) {
         super(new GridBagLayout());
         this.host = host; this.prefs = prefs;
-        kind = combo(Kind.values(), prefs.get("stems", "FOUR"));
+        kind = combo(Kind.values(), prefs.get("stemKind", "VOCALS")); // "stems" of earlier versions was whatever was shown last, not a choice
         quality = combo(Quality.values(), prefs.get("stemQuality", ""));
         format = combo(Stems.Format.values(), prefs.get("stemFormat", ""));
         folders = combo(Stems.Folders.values(), prefs.get("stemLayout", prefs.getBoolean("stemFolders", false) ? "SONG" : "ONE")); // stemFolders: the tick box of earlier versions
@@ -54,7 +54,7 @@ final class StemsBar extends JPanel {
         engine.setToolTipText("What splits the songs. Click to check your hardware again or change it");
         on.setFont(Ui.font(Font.BOLD, 13));
         on.addActionListener(e -> { if (filling) return; set(picks, on.isSelected()); host.stemsChanged(); if (on.isSelected()) later(false); });
-        kind.addActionListener(e -> { if (filling) return; fill(((Kind) kind.getSelectedItem()).parts); changed(); later(false); });
+        kind.addActionListener(e -> { if (filling) return; prefs.put("stemKind", ((Kind) kind.getSelectedItem()).name()); fill(((Kind) kind.getSelectedItem()).parts); changed(); later(false); });
         quality.addActionListener(e -> { if (filling) return; changed(); later(true); }); format.addActionListener(e -> changed());
         Library.on = () -> prefs.getBoolean("measure", false);
         folders.setMaximumSize(new Dimension(130, 28));
@@ -165,7 +165,6 @@ final class StemsBar extends JPanel {
 
     void save() {
         prefs.put("stemLayout", ((Stems.Folders) folders.getSelectedItem()).name());
-        prefs.put("stems", ((Kind) kind.getSelectedItem()).name());
         prefs.put("stemQuality", ((Quality) quality.getSelectedItem()).name());
         prefs.put("stemFormat", ((Stems.Format) format.getSelectedItem()).name());
     }
@@ -244,7 +243,7 @@ final class StemsBar extends JPanel {
         g.add(auto); g.add(mlx); g.add(cpu);
         (Stems.processorOnly ? cpu : Mlx.chosen && Mlx.installed() ? mlx : auto).setSelected(true);
         String[] checked = {null, ""}; // problem, message of the last check
-        JButton rescan = Ui.small("Check hardware again", e -> { }), install = Ui.small("Install the version for this card…", e -> { }), close = Ui.small("Close", e -> d.dispose());
+        JButton rescan = Ui.small("Check hardware again", Glyph.REFRESH, e -> { }), install = Ui.small("Install the version for this card…", Glyph.DOWN, e -> { }), close = Ui.quiet("Close", null, e -> d.dispose());
         Runnable show = () -> {
             Card c = card;
             String v = Stems.version();

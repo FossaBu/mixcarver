@@ -44,7 +44,7 @@ final class PhoneBox extends JDialog {
             c.setFont(Ui.font(Font.BOLD, 34)); c.setForeground(Ui.ACCENT);
             put(c);
             put(text("If the codes differ, another device may be in between. Press No and try again."));
-            JButton yes = new Ui.MainButton("Yes, the same"), no = Ui.small("No", e -> answer(false));
+            JButton yes = new Ui.MainButton("Yes, the same"), no = Ui.small("No", null, e -> answer(false));
             yes.addActionListener(e -> answer(true));
             put(Ui.row(yes, no));
         } else {
@@ -52,7 +52,7 @@ final class PhoneBox extends JDialog {
             List<String> names = phones.names();
             for (int i = 0; i < names.size(); i++) {
                 int k = i;
-                put(Ui.row(Ui.label(names.get(i).startsWith("<") ? "Phone" : names.get(i)), Box.createHorizontalGlue(), Ui.small("Remove", e -> { try { phones.forget(k); note = "Removed."; } catch (IOException x) { note = "Couldn't save that: " + x.getMessage(); } show(null, null); })));
+                put(Ui.row(Ui.label(names.get(i).startsWith("<") ? "Phone" : names.get(i)), Box.createHorizontalGlue(), Ui.quiet("Remove", Glyph.BIN, e -> { try { phones.forget(k); note = "Removed."; } catch (IOException x) { note = "Couldn't save that: " + x.getMessage(); } show(null, null); })));
             }
             if (!names.isEmpty()) {
                 JCheckBox on = Ui.check("Split songs for " + (names.size() == 1 ? "this phone" : "these phones") + " while Mixcarver is open", phones.on());
@@ -62,7 +62,7 @@ final class PhoneBox extends JDialog {
             if (!Stems.installed()) put(text("Stems aren't set up on this computer yet. Turn on Split into stems in the main window first."));
             if (looking) put(text("<b>Looking for a phone…</b><br>On the phone, open Settings in Mixcarver. Under Stems, tap <b>Connect</b> next to Computer."));
             if (!note.isEmpty()) put(text(esc(note)));
-            put(Ui.row(looking ? Ui.small("Stop looking", e -> { stop(); show(null, null); }) : Ui.small("Pair a phone", e -> look()), Box.createHorizontalGlue(), Ui.small("Close", e -> dispose())));
+            put(Ui.row(looking ? Ui.small("Stop looking", Glyph.STOP, e -> { stop(); show(null, null); }) : Ui.small("Pair a phone", Glyph.PHONE, e -> look()), Box.createHorizontalGlue(), Ui.quiet("Close", null, e -> dispose())));
         }
         body.revalidate(); body.repaint();
         pack();

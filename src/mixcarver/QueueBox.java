@@ -18,14 +18,15 @@ final class QueueBox extends JDialog {
     private final Queue q;
     final Model model = new Model();
     final JTable table = new JTable(model);
-    final JButton go = new Ui.MainButton("Start queue"), after = Ui.small("Stop after this song", e -> soon()), remove = Ui.small("Remove", e -> remove()),
-            again = Ui.small("Try failed again", e -> again()), clear = Ui.small("Clear finished", e -> clear()), folder = Ui.small("Open folder", e -> folder());
+    final JButton go = new Ui.MainButton("Start queue"), after = Ui.small("Stop after this song", Glyph.STOP, e -> soon()), remove = Ui.quiet("Remove", Glyph.BIN, e -> remove()),
+            again = Ui.quiet("Try failed again", Glyph.REFRESH, e -> again()), clear = Ui.quiet("Clear finished", Glyph.CHECK, e -> clear()), folder = Ui.quiet("Open folder", Glyph.OPEN, e -> folder());
     final JLabel sum = Ui.muted(" "), why = Ui.muted(" ");
     private final javax.swing.Timer later;
 
     QueueBox(App app, Queue q) {
         super(app.frame, "Queue", false);
         this.app = app; this.q = q;
+        go.setIcon(Ui.PLAY); go.setIconTextGap(9);
         go.addActionListener(e -> app.runQueue());
         after.setToolTipText("Finishes the song that is being saved, then stops. The rest stays in the queue");
         remove.setToolTipText("Take the selected songs out of the queue. Files that were already saved stay");
