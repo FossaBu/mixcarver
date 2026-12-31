@@ -179,9 +179,20 @@ public final class QueueTest {
         d.close(); d = open("d");
         check("and it goes on well", d.all().size() == 6 && d.damaged == 0);
         d.close();
-        b = Files.readAllBytes(log); b[b.length / 2] ^= 4; Files.write(log, b);
+        b = Files.readAllBytes(log);
+        // One byte broken, in many places. It costs that line's song; a broken line end costs the two songs next to it; the space after a checksum doesn't matter.
+        int tried = 0, odd = 0, ends = 0; Set<Integer> places = new TreeSet<>();
+        for (int i = 0; i < b.length; i += 41) places.add(i);
+        for (int i = 0; i < b.length - 1; i++) if (b[i] == '\n') for (int k = -2; k <= 10; k++) places.add(i + k);
+        for (int i : places) {
+            byte[] x = b.clone(); x[i] ^= 4; Files.write(log, x); Files.deleteIfExists(dir.resolve("d/queue-damaged.log"));
+            boolean end = b[i] == '\n', space = i == 8 || i > 8 && b[i - 9] == '\n'; int lost = space ? 0 : end && i < b.length - 1 ? 2 : 1;
+            d = open("d"); tried++; if (end) ends++;
+            if (d.all().size() != 6 - lost || d.damaged != (space || i == b.length - 1 ? 0 : 1) || Files.exists(dir.resolve("d/queue-damaged.log")) != (d.damaged > 0)) { odd++; System.out.println("      at " + i + " of " + b.length + ": " + d.all().size() + " songs, " + d.damaged + " damaged"); }
+            d.close();
+        }
+        check("a broken line costs one song, and a copy is kept: " + tried + " places, " + ends + " of them line ends", odd == 0 && ends == 5);
         d = open("d");
-        check("a broken line costs one song, and a copy is kept", d.all().size() == 5 && d.damaged == 1 && Files.exists(dir.resolve("d/queue-damaged.log")));
         d.close();
 
         // many
