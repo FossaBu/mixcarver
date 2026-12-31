@@ -104,7 +104,7 @@ If any are missing, the app offers to download them when you first add a link (a
 ## Use
 1. **Links and files**: paste a playlist, album, song or channel link, or type words to [search](#searching), and press Enter. A link to a song *inside* a playlist loads the playlist with only that song ticked.
    For music you already have, press **Add files** or **Add folder**, or drop files, folders and `.cue` sheets anywhere on the window. It reads MP3, M4A, AAC, FLAC, WAV, AIFF, OGG and OPUS. They appear together as *Files on this PC*. Your original files are never changed.
-2. **Songs**: tick what you want. *Only selected* unticks everything else. Select one or more to see their tracks.
+2. **Songs**: tick what you want. **Tick** *All*, *None*, or add the songs you *Selected*. Select one or more to see their tracks.
 3. **Tracks and stems**: double-click an artist, title or start time to change it, and click a picture to see it large. A mix shows the tracks it will be cut into: untick the ones you don't want. Press **+ Stems** on any song you want split.
 4. Choose the format and press **Download** or, for files, **Save**.
 
@@ -124,7 +124,7 @@ Click the play sign at the end of a song's row to hear its first 30 seconds, and
 To see where a song comes from, right-click it and choose **Open source page**. Its page opens in your browser.
 
 ### Finding a song in the list
-Type in **Find in this list**, above the songs, or press Ctrl+F. Only the songs with all your words in them are shown, and tracks inside a mix count too. Nothing is searched online. *Tick all* then ticks just what is shown. Ticked songs that are hidden are still saved, and the app says how many there are. Press Esc to see the whole list again.
+Type in **Find in this list**, above the songs, or press Ctrl+F. Only the songs with all your words in them are shown, and tracks inside a mix count too. Nothing is searched online. **Tick** *All* then ticks just what is shown. Ticked songs that are hidden are still saved, and the app says how many there are. Press Esc to see the whole list again.
 
 ### Saving many songs later
 **Add to queue** keeps the ticked songs with everything you chose: cuts, names, covers, fades, stems, format and folder. It then clears the ticks, so you can go on with the next songs. Press **Queue** and **Start queue** when you're ready, for example before going to bed.
@@ -146,10 +146,10 @@ When you close the app, it asks whether to keep your work for next time or clear
 - For files, they are taken from chapters in the file, a `.cue` sheet, or a `.txt` file with the same name.
 - *Paste timestamps* accepts most tracklist layouts, including lists of track lengths that add up to the whole length.
 - **Listen and cut**, the coloured button at the top right of *Tracks and stems*, lets you hear a whole song or mix. It is also for cutting mixes without a track list. It plays the mix and shows its sound as a picture. Press **Cut here** (or M) where a new track starts, then drag a cut or use the 0.1 second buttons to fine-tune it, and type the names.
-  - **Play** goes on through all the cuts. **Play this track** plays only the selected track and stops at the next cut. A click in the picture plays on from there.
+  - **Play** goes on through all the cuts. **Play track** plays only the selected track and stops at the next cut. A click in the picture plays on from there.
   - Drag the play line to hear where you are. This pauses playing. The music keeps its own pitch however slowly or fast you drag, and dragging backwards plays it in reverse. Very fast drags play short stretches of it instead. When you stop moving, the sound stops too, even with the button still down.
   - Zoom the lower picture with the mouse wheel or the Zoom buttons, from 10 minutes down to 2 seconds. It starts at 20 seconds for every song. Drag the grip under it to make it taller.
-  - Tick *Fade in* or *Fade out* and set the seconds to fade the selected tracks. **Same for every track** fades them all. You hear the fades when you play the mix, and the picture shows them. **Play the fade out** plays only that part of a track. With *Same as the file* or *M4A*, tracks with a fade are encoded once more at high quality, because sound that changes can't be copied as it is. The others are still copied without loss.
+  - Tick *Fade in* or *Fade out* and set the seconds to fade the selected tracks. While **Same for every track** is ticked, all tracks share the same fades, also the ones you cut later. You hear the fades when you play the mix, and the picture shows them. **Play fade out** plays only that part of a track. With *Same as the file* or *M4A*, tracks with a fade are encoded once more at high quality, because sound that changes can't be copied as it is. The others are still copied without loss.
   - *Speed* plays from half to four times as fast at the same pitch. It doesn't change what is saved.
   - Nothing is streamed: a song from a link is downloaded in full first, and saving uses that same download. It is kept, so it isn't downloaded again the next time, until you choose **Clear** when closing the app. While this window is open, it also uses about 170 MB of disk space for each hour of sound.
 - For Mixcloud, the app also reads the track times on the mix's page. They can be a few seconds off, or miss songs, so nothing is cut by them until you tick *Cut into tracks* or check them in *Listen and cut*. Parts without a known song are called *Unknown*.

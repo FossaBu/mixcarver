@@ -33,7 +33,8 @@ final class Cutter extends JDialog {
     final List<String> names;              // the tracklist, to name the cuts after
     final JList<String> songs;
     final Player player;
-    final JButton playBtn = Ui.small("Play", e -> toggle()), cutBtn = new Ui.MainButton("Cut here");
+    private static final Icon PLAY = Glyph.PLAY.icon(14, null), PAUSE = Glyph.PAUSE.icon(14, null);
+    final JButton playBtn = Ui.small("Play", Glyph.PLAY, e -> toggle()), cutBtn = new Ui.MainButton("Cut here");
     final JLabel time = Ui.label("0:00"), note = Ui.muted(" ");
     final Strip whole = new Strip(false), close = new Strip(true);
     final JComboBox<String> speedBox = new JComboBox<>(Arrays.stream(SPEEDS).mapToObj(s -> Timestamps.plain(s) + "×").toArray(String[]::new));
@@ -41,7 +42,7 @@ final class Cutter extends JDialog {
     final JCheckBox chatBox = Ui.check("Comments", chatShown);
     private List<Comments.Note> chat = List.of();
     final JLabel zoomed = Ui.muted("");
-    private final JButton in = Ui.small("+", e -> zoom(-1)), out = Ui.small("−", e -> zoom(1));
+    private final JButton in = Ui.quiet("+", null, e -> zoom(-1)), out = Ui.quiet("−", null, e -> zoom(1));
     private int zoom = 3; // 20 seconds for every song, whatever the last one was looked at with
     final Item item;
     private final Path file;
@@ -58,7 +59,7 @@ final class Cutter extends JDialog {
     private boolean resume;                // whether it was playing before that
     private boolean dragging;              // the line was moved, not just tapped
     private Row only;                      // the one track that is playing, or null when it plays on through the cuts
-    final JButton fadeBtn = Ui.small("Play the fade out", e -> hearFade());
+    final JButton fadeBtn = Ui.quiet("Play fade out", Glyph.PLAY, e -> hearFade());
     private volatile boolean shut;
     private double length;
     private boolean edited;
@@ -66,7 +67,7 @@ final class Cutter extends JDialog {
     private List<Mark> result;
     final JCheckBox inBox = Ui.check("Fade in", false), outBox = Ui.check("Fade out", false);
     final JSpinner inTime = seconds("fadeIn"), outTime = seconds("fadeOut");
-    final JButton everyBtn = Ui.small("Same for every track", e -> fade(true, true, true));
+    final JCheckBox everyBox = Ui.check("Same for every track", false);
     private boolean filling;
     private volatile double[][] fades = {}; // start, end, fade in, fade out of the tracks that have any
 
@@ -83,15 +84,16 @@ final class Cutter extends JDialog {
 
         JLabel name = Ui.label(it.file == null ? it.rawTitle : it.file.getFileName().toString());
         name.setMinimumSize(new Dimension(10, 20));
+        cutBtn.setIcon(Glyph.CUT.icon(16, null)); cutBtn.setIconTextGap(8);
         cutBtn.addActionListener(e -> cut());
         cutBtn.setToolTipText("A new track starts where the line is now. You can also press M");
-        JButton back = Ui.small("− 5 s", e -> move(-5)), on = Ui.small("+ 5 s", e -> move(5)), del = Ui.small("Remove", e -> remove()),
-                less = Ui.small("− 0.1 s", e -> nudge(-0.1)), more = Ui.small("+ 0.1 s", e -> nudge(0.1)), hear = Ui.small("Play this track", e -> hear()),
-                ok = Ui.small("Use these cuts", e -> accept()), no = Ui.small("Cancel", e -> cancel());
+        JButton back = Ui.small("− 5 s", null, e -> move(-5)), on = Ui.small("+ 5 s", null, e -> move(5)), del = Ui.quiet("Remove", Glyph.BIN, e -> remove()),
+                less = Ui.quiet("− 0.1 s", null, e -> nudge(-0.1)), more = Ui.quiet("+ 0.1 s", null, e -> nudge(0.1)), hear = Ui.quiet("Play track", Glyph.PLAY, e -> hear()),
+                ok = Ui.small("Use these cuts", Glyph.CHECK, e -> accept()), no = Ui.quiet("Cancel", null, e -> cancel());
         del.setToolTipText("Remove the selected cuts (their sound joins the track before)");
         hear.setToolTipText("Play the selected track from its start, and stop at the next cut"); fadeBtn.setToolTipText("Play the selected track from 2 seconds before it fades out, and stop where it ends"); playBtn.setToolTipText("Play on from the line, through all the cuts"); less.setToolTipText("Move the selected cut a little earlier"); more.setToolTipText("Move the selected cut a little later");
         for (JButton b : List.of(playBtn, cutBtn, back, on, del, less, more, hear, fadeBtn, in, out)) b.setFocusable(false); // so Space always means play
-        playBtn.setPreferredSize(new Dimension(78, 28));
+        playBtn.setPreferredSize(new Dimension(90, 28)); playBtn.setMinimumSize(new Dimension(90, 28));
         time.setPreferredSize(new Dimension(150, 20));
         speedBox.setSelectedIndex(2);
         speedBox.setFont(Ui.font(Font.PLAIN, 12)); speedBox.setMaximumSize(new Dimension(76, 28)); speedBox.setPreferredSize(new Dimension(76, 26));
@@ -106,7 +108,9 @@ final class Cutter extends JDialog {
         for (JCheckBox b : List.of(inBox, outBox)) { b.setFocusable(false); b.addActionListener(e -> fade(b == inBox, b == outBox, false)); }
         for (JSpinner s : List.of(inTime, outTime)) s.addChangeListener(e -> fade(s == inTime, s == outTime, false));
         inBox.setToolTipText("The selected tracks start silent and get louder. Your original file isn't changed"); outBox.setToolTipText("The selected tracks get quieter until they end silent");
-        everyBtn.setToolTipText("Give every track the fades set here"); everyBtn.setFocusable(false);
+        everyBox.setToolTipText("While this is ticked, all tracks share the same fades, also the ones you cut later"); everyBox.setFocusable(false);
+        everyBox.setSelected(rows.size() > 1 && rows.get(0).fadeIn + rows.get(0).fadeOut > 0 && rows.stream().allMatch(r -> r.fadeIn == rows.get(0).fadeIn && r.fadeOut == rows.get(0).fadeOut));
+        everyBox.addActionListener(e -> { if (everyBox.isSelected()) { fade(true, true, true); note.setText("All tracks share these fades now. Untick it to change them one by one."); } });
         player.gain = this::gain;
         Ui.width(table, 5, 120, 150);
         Ui.width(table, 0, 34, 40); Ui.width(table, 1, 84, 96); Ui.width(table, 2, 70, 84);
@@ -141,7 +145,7 @@ final class Cutter extends JDialog {
         JPanel tools = new JPanel(new GridLayout(2, 1, 0, 6));
         tools.setOpaque(false);
         tools.add(Ui.row(del, less, more, hear, fadeBtn, Box.createHorizontalGlue()));
-        tools.add(Ui.row(inBox, inTime, Ui.muted("s"), Box.createHorizontalStrut(14), outBox, outTime, Ui.muted("s"), Box.createHorizontalStrut(14), everyBtn, Box.createHorizontalGlue()));
+        tools.add(Ui.row(inBox, inTime, Ui.muted("s"), Box.createHorizontalStrut(14), outBox, outTime, Ui.muted("s"), Box.createHorizontalStrut(14), everyBox, Box.createHorizontalGlue()));
         south.add(tools, BorderLayout.NORTH);
         JPanel end = new JPanel(new BorderLayout(8, 0));
         end.setOpaque(false);
@@ -357,7 +361,7 @@ final class Cutter extends JDialog {
         limit();
         close.follow();
         time.setText(Timestamps.show(Math.floor(line() * 10) / 10) + " / " + Exporter.hms(length));
-        playBtn.setText(player.playing() ? "Pause" : "Play");
+        playBtn.setText(player.playing() ? "Pause" : "Play"); playBtn.setIcon(player.playing() ? PAUSE : PLAY);
         whole.repaint(); close.repaint();
     }
 
@@ -386,7 +390,7 @@ final class Cutter extends JDialog {
     private void showFades() {
         int r = table.getSelectedRow();
         boolean any = r >= 0 && r < rows.size();
-        for (JComponent c : List.of(inBox, outBox, inTime, outTime, everyBtn)) c.setEnabled(any);
+        for (JComponent c : List.of(inBox, outBox, inTime, outTime, everyBox)) c.setEnabled(any);
         fadeBtn.setEnabled(any && rows.get(r).fadeOut > 0);
         if (!any) return;
         Row x = rows.get(r);
@@ -398,13 +402,13 @@ final class Cutter extends JDialog {
         filling = false;
     }
 
-    /** Gives the selected tracks, or all of them, the fades that are set. Only the ones that were changed, since the tracks may differ in the other. */
+    /** Gives the selected tracks, or all of them, the fades that are set. All of them too while they share their fades. Only the ones that were changed, since the tracks may differ in the other. */
     void fade(boolean ins, boolean outs, boolean every) {
         if (filling) return;
         double in = inBox.isSelected() ? (Double) inTime.getValue() : 0, out = outBox.isSelected() ? (Double) outTime.getValue() : 0;
         boolean tight = false;
         for (int i = 0; i < rows.size(); i++) {
-            if (!every && !table.isRowSelected(i)) continue;
+            if (!every && !everyBox.isSelected() && !table.isRowSelected(i)) continue;
             Row x = rows.get(i);
             if (ins && x.fadeIn != in) { x.fadeIn = in; edited = true; }
             if (outs && x.fadeOut != out) { x.fadeOut = out; edited = true; }
@@ -427,6 +431,7 @@ final class Cutter extends JDialog {
         if (rows.stream().anyMatch(r -> Math.abs(r.start - t) < CLOSE)) { note.setText("There is already a cut here."); return; }
         if (length > 0 && t > length - 1) { note.setText("That is the end of the mix."); return; }
         Row n = new Row(null, t, item.by(), "Track");
+        if (everyBox.isSelected()) { n.fadeIn = rows.get(0).fadeIn; n.fadeOut = rows.get(0).fadeOut; }
         rows.add(n);
         boolean named = Tracklist.next(rows, n, names, item.by());
         if (only != null) only = n; // the line is in the new one now

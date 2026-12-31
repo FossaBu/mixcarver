@@ -186,8 +186,8 @@ final class Pictures {
             text.setOpaque(false); south.setOpaque(false);
             text.add(caption, BorderLayout.NORTH); text.add(source, BorderLayout.CENTER);
             south.add(text, BorderLayout.NORTH);
-            south.add(Ui.row(Ui.small("Choose image file…", e -> choose(song, this)), Ui.small("Search Deezer", e -> search(song)), Ui.small("Use original", e -> own(song)),
-                    Box.createHorizontalGlue(), Ui.small("Close", e -> setVisible(false))), BorderLayout.SOUTH);
+            south.add(Ui.row(Ui.small("Choose image file…", Glyph.PICTURE, e -> choose(song, this)), Ui.small("Search Deezer", Glyph.SEARCH, e -> search(song)), Ui.quiet("Use original", Glyph.BACK, e -> own(song)),
+                    Box.createHorizontalGlue(), Ui.quiet("Close", null, e -> setVisible(false))), BorderLayout.SOUTH);
             p.add(image, BorderLayout.CENTER); p.add(south, BorderLayout.SOUTH);
             setContentPane(p);
             key("ESCAPE", () -> setVisible(false)); key("UP", () -> move(-1)); key("DOWN", () -> move(1));

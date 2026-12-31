@@ -36,7 +36,7 @@ public final class LinksTest {
             if (s.items != null && !s.site().youtube()) until(() -> s.items.stream().allMatch(x -> x.detailed)); // names arrive a little later
             System.out.println(l + "\n   list says: " + s.title + " | songs: " + (s.items == null ? 0 : s.items.size()) + " | saved as playlist: " + s.playlist + " | " + app.itemStatus.getText()
                     + (s.error == null ? "" : "\n   why: " + s.error.why + "\n   fix: " + s.error.fix) + (s.note == null ? "" : "\n   note: " + s.note.why));
-            if (s.items != null) { ui(() -> button(app.frame, "Tick all").doClick()); System.out.println("   after Tick all: " + s.items.stream().filter(x -> x.checked).count() + " ticked"); }
+            if (s.items != null) { ui(() -> button(app.frame, "All").doClick()); System.out.println("   after Tick all: " + s.items.stream().filter(x -> x.checked).count() + " ticked"); }
             shot(app.frame, a[0] + i + ".png");
         }
         app.prefs.removeNode();

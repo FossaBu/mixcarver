@@ -49,10 +49,11 @@ public final class Theme {
     }
 
     static JButton button() {
-        JButton b = new JButton() { @Override public String getText() { return dark ? "Light theme" : "Dark theme"; } };
-        b.setFont(Ui.font(Font.PLAIN, 12)); b.setFocusPainted(false);
-        b.addActionListener(e -> set(!dark));
-        return b;
+        Icon sun = Glyph.SUN.icon(14, Ui.TAG), moon = Glyph.MOON.icon(14, Ui.TAG);
+        return new Ui.QuietButton("", Glyph.SUN, e -> set(!dark)) {
+            @Override public String getText() { return dark ? "Light theme" : "Dark theme"; }
+            @Override public Icon getIcon() { return dark ? sun : moon; }
+        };
     }
 
     /** Things that are not part of a window, such as menus and table cells, take on the look when they are used. */

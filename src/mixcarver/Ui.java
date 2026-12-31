@@ -124,6 +124,7 @@ abstract class Ui {
     }
     static final Color CHAT = new Theme.Shade(0x7C3AED, 0xC4B5FD); // comments, so they don't look like cuts
     static final Color TAG = new Theme.Shade(0x0B6B5D, 0x5EEAD4);
+    static final Color QUIET = new Theme.Shade(0x3A3A52, 0xB8BBCB); // the words on a quiet button
 
     static final class MainButton extends JButton {
         private final EmptyBorder space;
@@ -214,7 +215,32 @@ abstract class Ui {
         f.setBorder(new CompoundBorder(new LineBorder(LINE), new EmptyBorder(5, 8, 5, 8)));
         return f;
     }
-    static JButton small(String s, ActionListener a) { JButton b = new JButton(s); b.setFont(font(Font.PLAIN, 12)); b.setFocusPainted(false); b.addActionListener(a); return b; }
+    /** The buttons come in three levels: MainButton for what a window is for, small for what is used often, and quiet for the rest. */
+    static JButton small(String s, Glyph g, ActionListener a) { JButton b = new JButton(s); b.setFont(font(Font.PLAIN, 12)); b.setFocusPainted(false); b.addActionListener(a); if (g != null) { b.setIcon(g.icon(14, null)); b.setIconTextGap(6); } return b; }
+    static JButton quiet(String s, Glyph g, ActionListener a) { return new QuietButton(s, g, a); }
+
+    /** Only a drawing and words, with no box until the mouse is on it. */
+    static class QuietButton extends JButton {
+        private static final EmptyBorder SPACE = new EmptyBorder(5, 6, 5, 6), SIGN = new EmptyBorder(0, 8, 2, 8);
+        private final boolean sign; // only a + or a −
+        QuietButton(String s, Glyph g, ActionListener a) {
+            super(s);
+            setFont(font(Font.PLAIN, s.equals("+") || s.equals("−") ? 17 : 12)); setForeground(QUIET); setFocusPainted(false); setContentAreaFilled(false); setOpaque(false); setRolloverEnabled(true); sign = s.equals("+") || s.equals("−"); setBorder(sign ? SIGN : SPACE);
+            if (g != null) draw(g);
+            addActionListener(a);
+        }
+        void draw(Glyph g) { setIcon(g.icon(14, TAG)); setIconTextGap(6); }
+        @Override public void updateUI() { super.updateUI(); setBorder(sign ? SIGN : SPACE); setMargin(null); }
+        @Override protected void paintComponent(Graphics g) {
+            if (isEnabled() && (getModel().isRollover() || getModel().isPressed())) {
+                Graphics2D g2 = smooth(g.create());
+                g2.setColor(getModel().isPressed() ? LINE : HOVER);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 6, 6);
+                g2.dispose();
+            }
+            super.paintComponent(g);
+        }
+    }
     static JCheckBox check(String s, boolean v) { JCheckBox c = new JCheckBox(s, v); c.setOpaque(false); c.setFont(font(Font.PLAIN, 13)); c.setForeground(NAVY); return c; }
     static JLabel label(String s) { JLabel l = plain(s); l.setFont(font(Font.BOLD, 13)); l.setForeground(NAVY); return l; }
     /** A line under a list. Pointing at it shows all of it, for when the space is short. */

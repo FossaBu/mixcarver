@@ -37,6 +37,7 @@ public final class App extends Ui implements StemsBar.Host {
     Grid items;
     JLabel itemStatus, helpText;
     JButton retryBtn, browserBtn, setupBtn, removeBtn;
+    private Runnable nameRemove;
     String setupError;
     JPanel itemCards;      // the songs, or why there are none
     JButton whyBtn;
@@ -344,10 +345,10 @@ public final class App extends Ui implements StemsBar.Host {
         text.setOpaque(false);
         text.add(t); text.add(s);
         h.add(text, BorderLayout.CENTER);
-        engineBtn = small("Update engine", e -> installEngine(Tools.NAMES));
+        engineBtn = quiet("Update engine", Glyph.REFRESH, e -> installEngine(Tools.NAMES));
         JPanel right = new JPanel(new GridBagLayout());
         right.setOpaque(false);
-        JButton phone = small("Phone…", e -> new PhoneBox(frame, phones, v -> prefs.putBoolean("phones", v)).setVisible(true));
+        JButton phone = quiet("Phone…", Glyph.PHONE, e -> new PhoneBox(frame, phones, v -> prefs.putBoolean("phones", v)).setVisible(true));
         phone.setToolTipText("Let Mixcarver on your phone use this computer to split songs into stems");
         right.add(row(Theme.button(), phone, engineBtn));
         h.add(right, BorderLayout.EAST);
@@ -363,16 +364,20 @@ public final class App extends Ui implements StemsBar.Host {
         JPanel paste = new JPanel(new BorderLayout(6, 0)), top = new JPanel(new BorderLayout(0, 8));
         paste.setOpaque(false); top.setOpaque(false);
         paste.add(link, BorderLayout.CENTER);
-        paste.add(small("Add", e -> addLink()), BorderLayout.EAST);
+        paste.add(small("Add", Glyph.PLUS, e -> addLink()), BorderLayout.EAST);
         top.add(paste, BorderLayout.NORTH);
         findBox = combo(Find.values(), "find", 90);
         findBox.setToolTipText("What to look for when you type words instead of a link");
-        findBox.addActionListener(e -> { prefs.put("find", ((Find) findBox.getSelectedItem()).name()); sitesBtn.setText(sitesLabel()); });
-        sitesBtn = small("", e -> chooseSites());
-        sitesBtn.setText(sitesLabel());
+        findBox.addActionListener(e -> { prefs.put("find", ((Find) findBox.getSelectedItem()).name()); nameSites(); });
+        sitesBtn = small("", Glyph.GLOBE, e -> chooseSites());
+        nameSites();
         sitesBtn.setToolTipText("Choose the sites to search");
-        top.add(row(muted("Find"), findBox, muted("on"), sitesBtn, Box.createHorizontalGlue()), BorderLayout.CENTER);
-        top.add(row(small("Add files…", e -> addFiles()), small("Add folder…", e -> addFolder()), Box.createHorizontalGlue()), BorderLayout.SOUTH);
+        sitesBtn.addComponentListener(new ComponentAdapter() { @Override public void componentResized(ComponentEvent e) { nameSites(); } });
+        JPanel what = new JPanel(new BorderLayout(6, 0)); // the button takes the room that is left, so a long site name is never cut off
+        what.setOpaque(false);
+        what.add(findBox, BorderLayout.WEST); what.add(sitesBtn, BorderLayout.CENTER);
+        top.add(what, BorderLayout.CENTER);
+        top.add(row(quiet("Add files…", Glyph.FILE_PLUS, e -> addFiles()), quiet("Add folder…", Glyph.FOLDER_PLUS, e -> addFolder()), Box.createHorizontalGlue()), BorderLayout.SOUTH);
 
         sourceList = new JList<>(sources);
         sourceList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -420,9 +425,11 @@ public final class App extends Ui implements StemsBar.Host {
             if (allSongsBtn != null) allSongsBtn.setVisible(itemModel.rows.size() > 1);
             if (itemStatus != null && itemStatus.getText().equals(ONE_TICKED) && itemModel.all.stream().filter(i -> i.checked).count() != 1) itemStatus.setText(itemModel.all.size() + " songs");
         });
-        JButton only = small("Only selected", e -> { Set<Item> k = new HashSet<>(chosen); if (!k.isEmpty()) { for (Item i : itemModel.all) itemModel.check(i, k.contains(i)); itemModel.tick(k::contains); sifted(); } });
-        only.setToolTipText("Tick the selected songs and untick the rest");
-        removeBtn = small("Remove", e -> remove(chosen));
+        JButton all = small("All", null, e -> { itemModel.tick(i -> !i.locked && (!i.preview || i.checked)); sifted(); }), none = small("None", null, e -> { itemModel.tick(i -> false); sifted(); }),
+                picked = small("Selected", null, e -> { itemModel.tickToo(List.copyOf(chosen)); sifted(); });
+        all.setToolTipText("Tick every song that is shown"); none.setToolTipText("Untick every song that is shown"); picked.setToolTipText("Tick the songs you have selected. Songs that are already ticked stay ticked");
+        all.getAccessibleContext().setAccessibleName("Tick all"); none.getAccessibleContext().setAccessibleName("Untick all"); picked.getAccessibleContext().setAccessibleName("Tick selected");
+        removeBtn = quiet("Remove", Glyph.BIN, e -> remove(chosen));
         removeBtn.setToolTipText("Take the selected files off the list. The files themselves stay where they are");
         removeBtn.setVisible(false);
         siftBox = field("Find in this list: title, artist or track", "Find in this list");
@@ -435,10 +442,17 @@ public final class App extends Ui implements StemsBar.Host {
         siftBox.registerKeyboardAction(e -> { if (siftBox.isShowing()) { siftBox.requestFocusInWindow(); siftBox.selectAll(); } }, KeyStroke.getKeyStroke(KeyEvent.VK_F, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()), JComponent.WHEN_IN_FOCUSED_WINDOW);
         JPanel tools = new JPanel(new BorderLayout(0, 8));
         tools.setOpaque(false);
-        tools.add(row(small("Tick all", e -> { itemModel.tick(i -> !i.locked && (!i.preview || i.checked)); sifted(); }), small("Clear ticks", e -> { itemModel.tick(i -> false); sifted(); }), only, removeBtn, Box.createHorizontalGlue()), BorderLayout.NORTH);
+        JPanel ticks = row(muted("Tick"), all, none, picked, removeBtn, Box.createHorizontalGlue());
+        tools.add(ticks, BorderLayout.NORTH);
+        removeBtn.getAccessibleContext().setAccessibleName("Remove");
+        nameRemove = () -> { // in a narrow window the bin says enough
+            removeBtn.setText("Remove");
+            if (tools.getWidth() > 0 && ticks.getPreferredSize().width > tools.getWidth()) removeBtn.setText(null);
+        };
+        tools.addComponentListener(new ComponentAdapter() { @Override public void componentResized(ComponentEvent e) { nameRemove.run(); } });
         tools.add(siftBox, BorderLayout.SOUTH);
         itemStatus = Ui.status(" ");
-        allSongsBtn = small("Select all", e -> items.selectAll());
+        allSongsBtn = quiet("Select all", Glyph.ROWS, e -> items.selectAll());
         allSongsBtn.setToolTipText("Select every song, to cut or split them. Tick decides what is saved");
         allSongsBtn.setVisible(false);
         helpText = new JLabel();
@@ -447,7 +461,7 @@ public final class App extends Ui implements StemsBar.Host {
         help.setBackground(CARD); top.setOpaque(false);
         help.setBorder(new CompoundBorder(new LineBorder(LINE), new EmptyBorder(16, 16, 16, 16)));
         top.add(helpText, BorderLayout.CENTER);
-        retryBtn = small("Try again", e -> showSource(current)); browserBtn = small("Open in browser", e -> openLink(current)); setupBtn = small("Download engine", e -> installEngine(Tools.NAMES));
+        retryBtn = small("Try again", Glyph.REFRESH, e -> showSource(current)); browserBtn = small("Open in browser", Glyph.OPEN, e -> openLink(current)); setupBtn = small("Download engine", Glyph.DOWN, e -> installEngine(Tools.NAMES));
         top.add(row(retryBtn, browserBtn, setupBtn, Box.createHorizontalGlue()), BorderLayout.SOUTH);
         help.add(top, BorderLayout.NORTH);
         itemCards = new JPanel(new CardLayout());
@@ -459,13 +473,13 @@ public final class App extends Ui implements StemsBar.Host {
         foundList.addMouseListener(new MouseAdapter() { @Override public void mouseClicked(MouseEvent e) { if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) openFound(); } });
         foundList.getInputMap().put(KeyStroke.getKeyStroke("ENTER"), "open");
         foundList.getActionMap().put("open", new AbstractAction() { public void actionPerformed(ActionEvent e) { openFound(); } });
-        openBtn = small("Open playlist", e -> openFound());
+        openBtn = small("Open playlist", Glyph.LIST, e -> openFound());
         openBtn.setVisible(false);
-        nextBtn = small("Show more", e -> showMore());
+        nextBtn = small("Show more", Glyph.MORE, e -> showMore());
         nextBtn.setToolTipText("Get the next results from every site that has more");
         nextBtn.setVisible(false);
         itemCards.add(scroll(items), "songs"); itemCards.add(help, "help"); itemCards.add(scroll(foundList), "found");
-        whyBtn = small("Why?", e -> JOptionPane.showMessageDialog(frame, explain(current.note), "Why only one song?", JOptionPane.INFORMATION_MESSAGE));
+        whyBtn = quiet("Why?", Glyph.QUESTION, e -> JOptionPane.showMessageDialog(frame, explain(current.note), "Why only one song?", JOptionPane.INFORMATION_MESSAGE));
         whyBtn.setVisible(false);
         JPanel foot = new JPanel(new BorderLayout(8, 0));
         foot.setOpaque(false);
@@ -528,15 +542,15 @@ public final class App extends Ui implements StemsBar.Host {
         useBox.setMaximumSize(new Dimension(130, 26)); useBox.setMinimumSize(new Dimension(60, 26));
         useBox.setToolTipText("Where the timestamps came from");
         useBox.addActionListener(e -> { if (!filling && item != null && useBox.getSelectedItem() != null) { item.use = (String) useBox.getSelectedItem(); item.edited = true; choose(); itemModel.refresh(); } });
-        pasteBtn = small("Paste timestamps…", e -> pasteTimes());
+        pasteBtn = small("Paste timestamps…", Glyph.CLIPBOARD, e -> pasteTimes());
         JPopupMenu more = new Theme.Menu();
         more.add(menu("Load a .cue or text file…", this::loadTimes));
         more.add(swapItem = menu("Swap artist and title", this::swap));
         swapItem.setToolTipText("For tracklists written as \"Title - Artist\"");
-        moreBtn = small("More ▾", e -> more.show(moreBtn, 0, moreBtn.getHeight()));
-        addBtn = small("+", e -> addMark());
+        moreBtn = quiet("More ▾", null, e -> more.show(moreBtn, 0, moreBtn.getHeight()));
+        addBtn = quiet("+", null, e -> addMark());
         addBtn.setToolTipText("Add a track after the selected one");
-        delBtn = small("−", e -> removeMarks());
+        delBtn = quiet("−", null, e -> removeMarks());
         delBtn.setToolTipText("Remove the selected tracks (their audio joins the one before)");
         JPanel tools = row(cutBox, muted("using"), useBox, Box.createHorizontalGlue(), pasteBtn, moreBtn, addBtn, delBtn);
         JPanel top = new JPanel(new BorderLayout(0, 8));
@@ -566,8 +580,8 @@ public final class App extends Ui implements StemsBar.Host {
         songs.getSelectionModel().addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) showStems(); });
         songHint = muted(" ");
         songHint.setMinimumSize(new Dimension(10, 16));
-        allBtn = small("Select all", e -> { stopEdit(); songs.selectAll(); });
-        artBtn = small("Find art for all songs…", e -> findArt());
+        allBtn = quiet("Select all", Glyph.ROWS, e -> { stopEdit(); songs.selectAll(); });
+        artBtn = quiet("Find art for all songs…", Glyph.PICTURE, e -> findArt());
         artBtn.setToolTipText("Search Deezer for every song on this list");
         JPanel hint = new JPanel(new BorderLayout(8, 0));
         hint.setOpaque(false);
@@ -587,7 +601,7 @@ public final class App extends Ui implements StemsBar.Host {
         r1.setOpaque(false);
         r1.add(label("Save to"), BorderLayout.WEST);
         r1.add(outDir, BorderLayout.CENTER);
-        r1.add(row(small("Browse…", e -> chooseFolder()), small("Open folder", e -> { try { openFolder(Paths.get(outDir.getText().trim())); } catch (InvalidPathException x) { log("That isn't a valid folder."); } })), BorderLayout.EAST);
+        r1.add(row(quiet("Browse…", Glyph.FOLDER, e -> chooseFolder()), quiet("Open folder", Glyph.OPEN, e -> { try { openFolder(Paths.get(outDir.getText().trim())); } catch (InvalidPathException x) { log("That isn't a valid folder."); } })), BorderLayout.EAST);
 
         formatBox = new JComboBox<>();
         formatBox.setFont(font(Font.PLAIN, 12));
@@ -626,9 +640,9 @@ public final class App extends Ui implements StemsBar.Host {
         JPanel r3 = row(splitBox, Box.createHorizontalStrut(14), fullBox, Box.createHorizontalStrut(14), skipBox, Box.createHorizontalGlue(), savedLabel, Box.createHorizontalStrut(12), muted("When closing"), closeBox);
         loadOptions();
 
-        downloadBtn = new MainButton("Download");
+        downloadBtn = new MainButton("Download"); downloadBtn.setIcon(Glyph.DOWN.icon(18, null)); downloadBtn.setIconTextGap(8);
         downloadBtn.addActionListener(e -> download());
-        cancelBtn = small("Cancel", e -> { cancel = true; progressLabel.setText("Cancelling…"); });
+        cancelBtn = quiet("Cancel", Glyph.CROSS, e -> { cancel = true; progressLabel.setText("Cancelling…"); });
         cancelBtn.setEnabled(false);
         progress = new JProgressBar(0, 1000);
         progress.setPreferredSize(new Dimension(200, 10));
@@ -637,12 +651,12 @@ public final class App extends Ui implements StemsBar.Host {
         JPanel pr = new JPanel(new BorderLayout(0, 4));
         pr.setOpaque(false);
         pr.add(progressLabel, BorderLayout.NORTH); pr.add(progress, BorderLayout.CENTER);
-        logBtn = small("Show log", e -> showLog(!logPane.isVisible()));
+        logBtn = quiet("Show log", Glyph.PAGE, e -> showLog(!logPane.isVisible()));
         JPanel r4 = new JPanel(new BorderLayout(12, 0));
         r4.setOpaque(false);
-        waitBtn = small("Add to queue", e -> addToQueue());
+        waitBtn = small("Add to queue", Glyph.QUEUE_PLUS, e -> addToQueue());
         waitBtn.setToolTipText("Keeps the ticked songs with everything you chose, to save and split them later all at once. You can go on with other songs");
-        queueBtn = small("Queue", e -> showQueue());
+        queueBtn = small("Queue", Glyph.LIST, e -> showQueue());
         queueBtn.setToolTipText("The songs that wait, and the button to start them");
         r4.add(row(downloadBtn, waitBtn, queueBtn, cancelBtn), BorderLayout.WEST); r4.add(pr, BorderLayout.CENTER); r4.add(row(logBtn), BorderLayout.EAST);
         log = new JTextArea(5, 40);
@@ -673,7 +687,16 @@ public final class App extends Ui implements StemsBar.Host {
     // =========================================================================== links
 
     private boolean findLists() { return findBox.getSelectedItem() == Find.LISTS; }
-    private String sitesLabel() { return Search.label(findLists(), prefs.get("searchOff", "")) + " ▾"; }
+    private final Icon globe = Glyph.GLOBE.icon(14, null);
+    private boolean tight() { return sitesBtn.getWidth() > 0 && sitesBtn.getPreferredSize().width > sitesBtn.getWidth(); }
+    /** Names the sites on their button, in short when a small window leaves too little room. */
+    void nameSites() {
+        String s = Search.label(findLists(), prefs.get("searchOff", "")) + " ▾";
+        sitesBtn.setText(s);
+        sitesBtn.setIcon(globe);
+        if (tight()) sitesBtn.setText(s.replace("Internet Archive", "Archive"));
+        if (tight()) sitesBtn.setIcon(null);
+    }
 
     /** The menu opens again after each click, because several sites are often switched in a row. */
     void chooseSites() {
@@ -683,7 +706,7 @@ public final class App extends Ui implements StemsBar.Host {
         for (Search.In in : Search.In.values()) {
             JCheckBoxMenuItem i = new JCheckBoxMenuItem(in.title(lists), Search.on(lists, off).contains(in));
             i.setEnabled(in.has(lists));
-            i.addActionListener(e -> { prefs.put("searchOff", Search.flip(in, lists, off)); sitesBtn.setText(sitesLabel()); chooseSites(); });
+            i.addActionListener(e -> { prefs.put("searchOff", Search.flip(in, lists, off)); nameSites(); chooseSites(); });
             m.add(i);
         }
         m.show(sitesBtn, 0, sitesBtn.getHeight());
@@ -851,7 +874,7 @@ public final class App extends Ui implements StemsBar.Host {
         if (s != current) { stopTaste(); pictures.forget(); if (!siftBox.getText().isEmpty()) siftBox.setText(""); }
         current = s;
         boolean local = s == files;
-        removeBtn.setVisible(local);
+        removeBtn.setVisible(local); nameRemove.run();
         if (s != null && linkOptions == local) { saveOptions(); linkOptions = !local; loadOptions(); }
         items.clearSelection();
         itemModel.set(s == null || s.items == null ? List.of() : s.items);
@@ -1673,6 +1696,7 @@ public final class App extends Ui implements StemsBar.Host {
             sifted();
         }
         void tick(java.util.function.Predicate<Item> p) { rows.forEach(i -> check(i, p.test(i))); refresh(); songModel.refresh(); showStems(); }
+        void tickToo(List<Item> l) { l.forEach(i -> check(i, true)); refresh(); songModel.refresh(); showStems(); }
         void check(Item i, boolean on) {
             if (i.file == null) { i.checked = on; if (!on) { i.stems.on = false; if (cutting(i)) i.marks().forEach(m -> m.stems.on = false); } }
             else if (i.error == null) { i.checked = on; if (!on && cutting(i)) i.marks().forEach(m -> m.stems.on = false); } // whole files can be split without saving a copy
