@@ -19,6 +19,21 @@ public final class CreditTest {
         return Exporter.export(Source.files(), it, null, o, new HashSet<>(), x -> { }, (a, b) -> { }, () -> false).stream().map(Exporter.Saved::file).toList();
     }
 
+    static double copied(Path f) throws Exception { try { return Media.length(f, () -> false); } catch (java.io.IOException e) { return 0; } }
+
+    /** Whether the tone is there from start to end, and as long as it should be. */
+    static boolean sound(Path f, double length) throws Exception {
+        Path raw = Files.createTempFile("credit", ".raw");
+        try {
+            FileTest.ff("-i", f.toString(), "-map", "0:a:0", "-ac", "1", "-ar", "8000", "-f", "s16le", raw.toString());
+            byte[] b = Files.readAllBytes(raw); double got = b.length / 16000.0; int quiet = 0;
+            for (int s = 0; s + 1600 <= b.length; s += 1600) { int top = 0; for (int i = s; i < s + 1600; i += 2) top = Math.max(top, Math.abs((short) (b[i] & 255 | b[i + 1] << 8))); if (top < 1000) quiet++; }
+            boolean ok = Math.abs(got - length) < 0.25 && quiet <= 1;
+            if (!ok) System.out.println("      " + f + ": " + got + " s instead of " + length + ", quiet parts: " + quiet);
+            return ok;
+        } finally { Files.delete(raw); }
+    }
+
     /** When a piece can't be cut: what ffmpeg says about each step, whether it always happens, and which other ways work. */
     static void explain(Path f, Path dir) throws Exception {
         String ff = Tools.need("ffmpeg").toString(), in = f.toString(), out = dir.resolve("x." + Media.ext(f)).toString();
@@ -26,6 +41,10 @@ public final class CreditTest {
         for (String k : List.of("mka", "nut")) {
             String m = dir.resolve("x." + k).toString();
             say("to " + k, 1, ff, "-i", in, "-map", "0:a:0", "-c", "copy", m); System.out.println("      " + Files.size(Path.of(m)) + " bytes");
+            for (List<String> way : List.of(List.of("-copyinkf"), List.of("-copypriorss", "1"), List.of("-copyinkf", "-copypriorss", "1"), List.of("-copyts"))) {
+                List<String> c = new ArrayList<>(List.of("-i", in, "-map", "0:a:0", "-c", "copy")); c.addAll(way); c.add(m);
+                say("to " + k + " " + way, 1, ff, c.toArray(new String[0])); System.out.println("      " + Files.size(Path.of(m)) + " bytes");
+            }
             say(k + " whole", 5, ff, "-i", m, "-c", "copy", out);
             say(k + " start", 5, ff, "-t", "1.5", "-i", m, "-c", "copy", out);
             say(k + " end", 5, ff, "-ss", "1.5", "-i", m, "-c", "copy", out);
@@ -58,13 +77,28 @@ public final class CreditTest {
             check(ext + " a loop says where it is from", two.tags.getOrDefault("comment", "").equals("From \"Some Band - Song (Drums)\", 0:04.25 to 0:08.50." + tail), two.tags);
             check(ext + " and its licence", FREE.equals(two.tags.getOrDefault("license", two.tags.get("copyright"))), two.tags);
             check(ext + " its own name stays", two.title.equals("Loop 2") && two.artist.equals("Me"), two.title);
+            if (ext.equals("opus")) {
+                System.out.println("      copied from it: " + copied(loops.get(1)) + " s of " + two.duration);
+                if (copied(loops.get(1)) == 0) explain(loops.get(1), dir.resolve(ext));
+            }
             List<Path> again;
             try { again = cut(loops.get(1), dir.resolve(ext).resolve("again"), Exporter.Format.SAME, 0, 1.5); } catch (java.io.IOException e) { explain(loops.get(1), dir.resolve(ext)); throw e; }
             Item piece = FileTest.read(again.get(1));
             check(ext + " a piece of a loop names the song and the time in it", piece.tags.getOrDefault("comment", "").matches("\\QFrom \"Some Band - Song (Drums)\", 0:05.75 to 0:08.\\E(4|5|6)\\d\\Q." + tail + "\\E"), piece.tags);
+            check(ext + " pieces and whole loops have their sound", sound(again.get(0), 1.5) && sound(again.get(1), 2.75) && sound(cut(loops.get(1), dir.resolve(ext).resolve("whole"), Exporter.Format.SAME).get(0), 4.25), "");
             String list = Files.readString(loops.get(0).resolveSibling("Sources.txt"));
             check(ext + " list", list.contains(loops.get(2).getFileName().toString()) && list.contains("  Part: 0:04.25 to 0:08.5") && list.contains("  Link: " + LINK) && list.contains(FREE), list);
         }
+        // the ways around an ffmpeg that copies no sound
+        List<List<String>> ways = Exporter.ways;
+        for (int w = 0; w <= ways.size(); w++) for (String ext : List.of("ogg", "opus")) {
+            Exporter.ways = w == ways.size() ? List.of() : List.of(ways.get(w));
+            Path song = dir.resolve(ext).resolve("Some Band - Song (Drums)." + ext), out = dir.resolve("way" + w);
+            List<Path> l = cut(song, out, Exporter.Format.SAME, 0, 4.25, 8.5);
+            check(ext + " way " + w, sound(l.get(0), 4.25) && sound(l.get(1), 4.25) && sound(l.get(2), 11.5) && FileTest.read(l.get(1)).codec.equals(ext.equals("ogg") ? "vorbis" : "opus"), "");
+        }
+        Exporter.ways = ways;
+
         System.out.println(Files.readString(Files.walk(dir.resolve("flac")).filter(p -> p.endsWith("Sources.txt")).findFirst().get()));
 
         // the list: entries are replaced and kept, and somebody else's file is left alone

@@ -179,7 +179,7 @@ final class Exporter {
                 Path audio = !link ? it.file : it.heard(o.format == Format.SAME) ? it.audio : YouTube.download(it, tmp, o.format == Format.SAME, status, cancel);
                 status.accept(cut ? "Cutting into tracks…" : "Writing file…", -1.0);
                 Map<Job, Path> covers = Set.of("ogg", "opus", "wav").contains(type) ? Map.of() : covers(it, todo, o, tmp, status, cancel);
-                write(todo, audio, covers, o.format, type, it.onlyLook, tmp, status, cancel);
+                write(todo, audio, it.duration, covers, o.format, type, it.onlyLook, tmp, status, cancel);
                 o.written += todo.size();
                 Library.saved(link ? it.link() : Credit.link(it.tags.get("comment")),
                         todo.stream().map(j -> new Object[]{j.out, j.mark != null ? j.mark.title : cut && !j.full ? "Intro" : it.title, j.mark != null && !j.mark.artist.isBlank() ? j.mark.artist : it.artist, cut && !j.full ? j.start : null, cut && !j.full ? j.end : null}).toList());
@@ -296,14 +296,35 @@ final class Exporter {
         };
     }
 
+    /** Ways to copy sound untouched. ffmpeg 9.1 leaves out everything from some short Ogg files, without an error, so there is a second one. */
+    static List<List<String>> ways = List.of(List.of(), List.of("-copyinkf", "-copypriorss", "1"));
+
+    /** Moves the sound into a container with exact times. True if it couldn't be copied and had to be unpacked, without loss. */
+    static boolean exact(String ffmpeg, Path source, double about, Path to, BooleanSupplier cancel) throws IOException, InterruptedException {
+        for (List<String> way : ways) {
+            List<String> c = new ArrayList<>(List.of(ffmpeg, "-loglevel", "error", "-nostdin", "-y", "-i", source.toString(), "-map", "0:a:0", "-c", "copy"));
+            c.addAll(way); c.add(to.toString());
+            Tools.run(c, l -> { }, cancel);
+            double got = heard(to, cancel);
+            if (got > 0 && got > about * 0.9 - 1) return false;
+        }
+        Tools.run(List.of(ffmpeg, "-loglevel", "error", "-nostdin", "-y", "-i", source.toString(), "-map", "0:a:0", "-c:a", "flac", to.toString()), l -> { }, cancel);
+        return true;
+    }
+
+    /** How many seconds of sound can be copied from a file: 0 if there are none or it can't be read. */
+    private static double heard(Path f, BooleanSupplier cancel) throws InterruptedException {
+        try { return Media.length(f, cancel); } catch (IOException e) { return 0; }
+    }
+
     /** Runs a few ffmpeg processes side by side; each writes to a temporary name first, so no half files are left. */
-    private static void write(List<Job> jobs, Path source, Map<Job, Path> covers, Format f, String ext, boolean sameAudio, Path tmp, BiConsumer<String, Double> status, BooleanSupplier cancel)
+    private static void write(List<Job> jobs, Path source, double about, Map<Job, Path> covers, Format f, String ext, boolean sameAudio, Path tmp, BiConsumer<String, Double> status, BooleanSupplier cancel)
             throws IOException, InterruptedException {
         String ffmpeg = Tools.need("ffmpeg").toString();
         // Cuts in these files would land up to a second off, so their audio is first moved, untouched, into a container with exact times.
-        boolean ogg = Set.of("ogg", "opus").contains(Media.ext(source)) && jobs.stream().anyMatch(j -> j.start > 0 || j.end != null);
+        boolean ogg = Set.of("ogg", "opus").contains(Media.ext(source)) && (jobs.stream().anyMatch(j -> j.start > 0 || j.end != null) || heard(source, cancel) == 0);
         Path audio = ogg ? tmp.resolve("exact.mka") : source;
-        if (ogg) Tools.run(List.of(ffmpeg, "-loglevel", "error", "-nostdin", "-y", "-i", source.toString(), "-map", "0:a:0", "-c", "copy", audio.toString()), l -> { }, cancel);
+        boolean remade = ogg && exact(ffmpeg, source, about, audio, cancel);
         double whole = 0; // exactly, since a fade out of the last track has to end with the sound
         if (jobs.stream().anyMatch(j -> j.end == null && j.mark != null && j.mark.fadeOut > 0)) whole = Media.length(audio, cancel);
         double total = whole;
@@ -333,7 +354,7 @@ final class Exporter {
                             "-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)"));
                     String fade = j.fade(total);
                     if (fade != null) c.addAll(List.of("-af", fade));
-                    c.addAll(fade != null && f == Format.SAME ? again(ext) : f.codec(ext, source));
+                    c.addAll((fade != null || remade) && f == Format.SAME ? again(ext) : f.codec(ext, source));
                     if (ext.equals("mp3")) c.addAll(List.of("-id3v2_version", "3"));
                     if (ext.equals("m4a")) c.addAll(List.of("-movflags", "+faststart"));
                     c.add(part.toString());
