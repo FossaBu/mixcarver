@@ -38,6 +38,7 @@ final class QueueRun {
     final Set<Long> now = java.util.concurrent.ConcurrentHashMap.newKeySet();
     int saved, split, failed, files;
     private int turn;
+    final List<Path> paths = Collections.synchronizedList(new ArrayList<>());
     Path last;                          // a folder with something new in it
 
     private static final class Hold { long until; int times; }
@@ -118,7 +119,7 @@ final class QueueRun {
                         Stems.Pick p = f.mark() != null ? f.mark().stems : o.split && it.cut() ? null : it.stems;
                         boolean on = p != null && p.on && p.recipe != null;
                         any |= on;
-                        touched.add(f.file().getParent());
+                        touched.add(f.file().getParent()); paths.add(f.file());
                         out.add(new Queue.Out(f.file(), on ? Session.recipe(p) : null));
                     }
                     if (o.last != null) last = o.last;

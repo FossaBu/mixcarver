@@ -38,7 +38,7 @@ public final class FadeTest {
                 FileTest.check(k[0] + " " + f.name() + " #" + (i + 1) + " loudness", worst < 0.07, worst);
                 FileTest.check(k[0] + " " + f.name() + " #" + (i + 1) + " length", Math.abs(l.length / 10.0 - want[i][2]) < 0.25, l.length);
             }
-            try (var st = Files.walk(o.outDir)) { double[] l = loud(st.filter(p -> p.getFileName().toString().matches("tone\\.\\w+") && !p.toString().endsWith("cue")).findFirst().orElseThrow()); FileTest.check(k[0] + " the whole mix has no fades", l[1] > 0.9 && l[100] > 0.9 && l[195] > 0.9, l[1]); }
+            try (var st = Files.walk(o.outDir)) { double[] l = loud(st.filter(p -> p.getFileName().toString().matches("tone\\.(mp3|m4a|flac|ogg|opus|wav)")).findFirst().orElseThrow()); FileTest.check(k[0] + " the whole mix has no fades", l[1] > 0.9 && l[100] > 0.9 && l[195] > 0.9, l[1]); }
         }
         System.out.println(FileTest.bad == 0 ? "Fade test passed." : FileTest.bad + " FAILED");
         System.exit(0);

@@ -13,6 +13,10 @@ This is the list for the Windows version. The experimental Mac version has [its 
 
 The app runs on this Java runtime as a separate, replaceable component. The runtime's licence does not change the licence of the app's own code.
 
+**Practice songs of the tutorial** (`res/practice`): short, edited excerpts of a song made with [Suno](https://suno.com) on its free plan, and two of its stems.
+- **Not** under the MIT licence. They are here only for the tutorial, and [Suno's terms](https://suno.com/terms) limit their use to personal and non-commercial purposes.
+- If you reuse or pass on this project, take them out or put your own in their place.
+
 ## Downloaded by the app when you ask for it
 
 None of this is included in the source code or the installer. The app fetches official builds from the projects themselves, after asking.

@@ -579,11 +579,17 @@ final class Stems {
         return out;
     }
 
+    /** Puts ready-made parts of a song where the splitter would leave them: out/vocals.wav and so on. watch gets lines such as "40%|". */
+    interface Pretend { void run(Path out, Consumer<String> watch, BooleanSupplier cancel) throws IOException, InterruptedException; }
+
+    static int split(List<Job> jobs, boolean skip, Function<List<Job>, Choice> ask, Consumer<String> log, BiConsumer<String, Double> status, BooleanSupplier cancel)
+            throws IOException, InterruptedException { return split(jobs, skip, ask, log, status, cancel, null); }
+
     /**
      * Writes "Song (Vocals).flac" and so on into a Stems folder next to each song. Returns how many songs were split.
      * ask is called at most once, before any work, with the songs whose stems would be replaced by a different version.
      */
-    static int split(List<Job> jobs, boolean skip, Function<List<Job>, Choice> ask, Consumer<String> log, BiConsumer<String, Double> status, BooleanSupplier cancel)
+    static int split(List<Job> jobs, boolean skip, Function<List<Job>, Choice> ask, Consumer<String> log, BiConsumer<String, Double> status, BooleanSupplier cancel, Pretend pretend)
             throws IOException, InterruptedException {
         String ffmpeg = Tools.need("ffmpeg").toString();
         jobs = place(jobs.stream().distinct().toList(), ffmpeg, m -> status.accept(m, -1.0), cancel);
@@ -649,7 +655,10 @@ final class Stems {
                     status.accept("Stems " + (int) (from + k + 1) + "/" + (int) all + " · " + batch.get(k).song.getFileName(), (from + done) / all);
                 };
                 boolean split = false;
-                if (fast) try {
+                if (pretend != null) {
+                    for (int i = 0; i < batch.size(); i++) pretend.run(Files.createDirectories(tmp.resolve("out").resolve(kind.model).resolve("s" + i)), watch, cancel);
+                    split = true;
+                } else if (fast) try {
                     Mlx.run(Mlx.command(kind, q, tmp.resolve("out"), wavs), () -> {
                         log.accept("  The graphics chip took too long, so the MLX engine is trying again in smaller steps.");
                         seen[0] = seen[1] = 0;

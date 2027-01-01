@@ -236,7 +236,7 @@ final class Session {
 
     private static <E extends Enum<E>> E pick(E[] all, String name, E usual) { for (E e : all) if (e.name().equals(name)) return e; return usual; }
     private static String or(String s, String usual) { return s == null ? usual : s; }
-    private static double num(Map<String, Object> m, String k) { return m.get(k) instanceof Double d ? d : 0; }
+    private static double num(Map<String, Object> m, String k) { return m.get(k) instanceof Number n ? n.doubleValue() : 0; } // a whole number that was never in a file is still an Integer
 
     @SuppressWarnings("unchecked")
     static List<Map<String, Object>> maps(Object o) {

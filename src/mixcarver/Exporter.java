@@ -296,6 +296,20 @@ final class Exporter {
         };
     }
 
+    /** Ways to cut Ogg sound: without what comes before the cut, while reading, and written again. ffmpeg 9.1 keeps up to several seconds from before the cut unless it is told not to. */
+    enum Way { STRICT, READ, AGAIN }
+    static List<Way> ways = List.of(Way.values());
+
+    /** Whether a piece is as long as it should be when played. A cut that went wrong gives no error. */
+    private static boolean right(Path piece, double want, BooleanSupplier cancel) throws InterruptedException {
+        double[] got = {0};
+        try {
+            Tools.run(List.of(Tools.need("ffmpeg").toString(), "-loglevel", "error", "-nostdin", "-i", piece.toString(), "-map", "0:a:0", "-af", "asetpts=N/SR/TB", "-f", "null", "-progress", "pipe:1", "-"),
+                    l -> { if (l.matches("out_time_us=\\d+")) got[0] = Long.parseLong(l.substring(12)) / 1e6; }, cancel);
+        } catch (IOException e) { return false; }
+        return want > 1e6 ? got[0] > 0 : got[0] > want * 0.5 && Math.abs(got[0] - want) < Math.max(0.5, want * 0.02);
+    }
+
     /** Runs a few ffmpeg processes side by side; each writes to a temporary name first, so no half files are left. */
     private static void write(List<Job> jobs, Path source, Map<Job, Path> covers, Format f, String ext, boolean sameAudio, Path tmp, BiConsumer<String, Double> status, BooleanSupplier cancel)
             throws IOException, InterruptedException {
@@ -305,7 +319,7 @@ final class Exporter {
         Path audio = ogg ? tmp.resolve("exact.mka") : source;
         if (ogg) Tools.run(List.of(ffmpeg, "-loglevel", "error", "-nostdin", "-y", "-i", source.toString(), "-map", "0:a:0", "-c", "copy", audio.toString()), l -> { }, cancel);
         double whole = 0; // exactly, since a fade out of the last track has to end with the sound
-        if (jobs.stream().anyMatch(j -> j.end == null && j.mark != null && j.mark.fadeOut > 0)) whole = Media.length(audio, cancel);
+        if (ogg || jobs.stream().anyMatch(j -> j.end == null && j.mark != null && j.mark.fadeOut > 0)) whole = Media.length(audio, cancel);
         double total = whole;
         ExecutorService ex = Executors.newFixedThreadPool(Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2)));
         AtomicBoolean failed = new AtomicBoolean();
@@ -321,24 +335,30 @@ final class Exporter {
                 fs.add(ex.submit(() -> {
                     if (stop.getAsBoolean()) throw new InterruptedException();
                     Files.writeString(mf, Set.of("flac", "ogg", "opus").contains(ext) ? chapterTags(j.meta) : Credit.fit(j.meta, ext), StandardCharsets.UTF_8);
-                    List<String> c = new ArrayList<>(List.of(ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y"));
-                    List<String> range = new ArrayList<>();
-                    if (j.start > 0) range.addAll(List.of("-ss", sec(j.start)));
-                    if (j.end != null) range.addAll(List.of("-t", sec(j.end - j.start)));
-                    c.addAll(range);
-                    c.addAll(List.of("-i", audio.toString(), "-f", "ffmetadata", "-i", mf.toString()));
-                    if (cover != null) c.addAll(List.of("-i", cover.toString()));
-                    c.addAll(List.of("-map", "0:a:0", "-map_metadata", "1", "-map_metadata:s:a", ext.equals("ogg") || ext.equals("opus") ? "1:g" : "-1", "-map_chapters", "1"));
-                    if (cover != null) c.addAll(List.of("-map", "2:v:0", "-c:v", "copy", "-disposition:v:0", "attached_pic",
-                            "-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)"));
                     String fade = j.fade(total);
-                    if (fade != null) c.addAll(List.of("-af", fade));
-                    c.addAll(fade != null && f == Format.SAME ? again(ext) : f.codec(ext, source));
-                    if (ext.equals("mp3")) c.addAll(List.of("-id3v2_version", "3"));
-                    if (ext.equals("m4a")) c.addAll(List.of("-movflags", "+faststart"));
-                    c.add(part.toString());
+                    boolean copy = ogg && fade == null && f.codec(ext, source).contains("copy");
+                    for (Way way : copy ? ways : List.of(Way.AGAIN)) {
+                        List<String> c = new ArrayList<>(List.of(ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y"));
+                        List<String> range = new ArrayList<>();
+                        if (j.start > 0) range.addAll(List.of("-ss", sec(j.start)));
+                        if (j.end != null) range.addAll(List.of("-t", sec(j.end - j.start)));
+                        if (way != Way.READ) c.addAll(range);
+                        c.addAll(List.of("-i", audio.toString(), "-f", "ffmetadata", "-i", mf.toString()));
+                        if (cover != null) c.addAll(List.of("-i", cover.toString()));
+                        c.addAll(List.of("-map", "0:a:0", "-map_metadata", "1", "-map_metadata:s:a", ext.equals("ogg") || ext.equals("opus") ? "1:g" : "-1", "-map_chapters", "1"));
+                        if (cover != null) c.addAll(List.of("-map", "2:v:0", "-c:v", "copy", "-disposition:v:0", "attached_pic",
+                                "-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)"));
+                        if (fade != null) c.addAll(List.of("-af", fade));
+                        c.addAll(copy && way == Way.AGAIN || fade != null && f == Format.SAME ? again(ext) : f.codec(ext, source));
+                        if (ext.equals("mp3")) c.addAll(List.of("-id3v2_version", "3"));
+                        if (ext.equals("m4a")) c.addAll(List.of("-movflags", "+faststart"));
+                        if (way == Way.STRICT && j.start > 0) c.addAll(List.of("-copypriorss", "0"));
+                        if (way == Way.READ) c.addAll(range);
+                        c.add(part.toString());
+                        try { Tools.run(c, l -> { }, stop); } catch (IOException e) { failed.set(true); throw e; }
+                        if (!copy || right(part, j.end != null || total > j.start ? (j.end != null && (total <= 0 || j.end < total) ? j.end : total) - j.start : Double.MAX_VALUE, stop)) break;
+                    }
                     try {
-                        Tools.run(c, l -> { }, stop);
                         Files.createDirectories(j.out.getParent());
                         var before = sameAudio && Files.exists(j.out) ? Files.getLastModifiedTime(j.out) : null; // so its stems still count as up to date
                         Files.move(part, j.out, StandardCopyOption.REPLACE_EXISTING);

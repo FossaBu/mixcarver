@@ -44,6 +44,7 @@ final class QueueBox extends JDialog {
         why.setMinimumSize(new Dimension(10, 16));
         end.add(why, BorderLayout.NORTH); end.add(Ui.row(remove, again, clear, Box.createHorizontalGlue(), folder), BorderLayout.SOUTH);
         root.add(top, BorderLayout.NORTH); root.add(Ui.scroll(table), BorderLayout.CENTER); root.add(end, BorderLayout.SOUTH);
+        Tips.explain(root);
         setContentPane(root);
         setSize(920, 520);
         setMinimumSize(new Dimension(640, 320));

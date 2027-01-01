@@ -14,6 +14,7 @@ final class Os {
     static final boolean MAC = System.getProperty("mixcarver.os", System.getProperty("os.name")).toLowerCase(Locale.ROOT).startsWith("mac");
     static final String PC = MAC ? "Mac" : "PC";
     static final String EXE = MAC ? "" : ".exe";
+    static final String CLOCK = MAC ? "Menlo" : "Consolas"; // for times: in the other one a colon looks like a point
     static final String FONT = MAC ? "Helvetica Neue" : "Segoe UI";
 
     /** What PyTorch calls the graphics chip: Metal on a Mac, else CUDA. */
