@@ -25,21 +25,22 @@ final class StemsBar extends JPanel {
 
     private final Host host;
     private final Preferences prefs;
-    private final JCheckBox on = Ui.check("Split into stems", false);
+    final JCheckBox on = Ui.check("Split into stems", false);
     final JCheckBox addBox = Ui.check("Add to list when done", false);
     private final JLabel about = Ui.muted(" ");
     private final JButton engine = Ui.quiet("…", Glyph.CHIP, e -> hardware());
-    private final JComboBox<Kind> kind;
+    Stems.Pretend pretend;             // in the tutorial: where its ready-made stems come from
+    final JComboBox<Kind> kind;
     private final JComboBox<Quality> quality;
     private final JComboBox<Stems.Format> format;
     private final JComboBox<Stems.Folders> folders;
-    private final JPanel parts = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+    final JPanel parts = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
     private List<Pick> picks = List.of();
     private boolean filling;
     private volatile Card card;
     private volatile boolean looked; // for a card
     private boolean warned;
-    private volatile Speed speed;    // measured on this computer, or null
+    volatile Speed speed;    // measured on this computer, or null
     private final JLabel time = Ui.muted("");
 
     StemsBar(Host host, Preferences prefs) {
@@ -51,6 +52,8 @@ final class StemsBar extends JPanel {
         folders = combo(Stems.Folders.values(), prefs.get("stemLayout", prefs.getBoolean("stemFolders", false) ? "SONG" : "ONE")); // stemFolders: the tick box of earlier versions
         Mlx.chosen = Os.MAC && prefs.getBoolean("mlx", false);
         if (System.getProperty("stems.device") == null) Stems.processorOnly = prefs.getBoolean("processorOnly", false);
+        kind.setToolTipText("<html>Into which parts a song is split.<br><b>Vocals + instrumental</b> for karaoke and remixes, <b>4 stems</b> for loops and samples.<br>The <b>best</b> version uses four models and takes about four times as long.</html>");
+        format.setToolTipText("The kind of file for the stems. FLAC and WAV keep everything, and MP3 is smaller. Samplers want WAV");
         quality.setToolTipText("Splits each song several times and averages the results: High 3 times, Maximum 10. Slower, and a subtle improvement");
         engine.setToolTipText("What splits the songs. Click to check your hardware again or change it");
         on.setFont(Ui.font(Font.BOLD, 13));
@@ -75,7 +78,7 @@ final class StemsBar extends JPanel {
         top.setOpaque(false);
         addBox.setFont(Ui.font(Font.PLAIN, 12)); addBox.setSelected(prefs.getBoolean("listStems", false)); addBox.addActionListener(e -> prefs.putBoolean("listStems", addBox.isSelected()));
         addBox.setToolTipText("<html>Adds the finished stems to <b>Files on this " + Os.PC + "</b>, so you can go on with them, such as cutting drums into loops.<br>They aren't ticked, since they are saved already.</html>");
-        top.add(Ui.row(on, info(), Box.createHorizontalStrut(10), addBox), BorderLayout.WEST); top.add(about, BorderLayout.CENTER); top.add(engine, BorderLayout.EAST);
+        top.add(Ui.row(on, Ui.info(ABOUT_STEMS), Box.createHorizontalStrut(10), addBox), BorderLayout.WEST); top.add(about, BorderLayout.CENTER); top.add(engine, BorderLayout.EAST);
         add(top, c);
         add(Ui.row(kind, quality, Ui.muted("as"), format, Box.createHorizontalStrut(10), time, Box.createHorizontalGlue()), c);
         JPanel keep = new JPanel(new BorderLayout());
@@ -90,18 +93,6 @@ final class StemsBar extends JPanel {
             + "They're handy for karaoke, remixing, or practising along without one instrument.<br><br>"
             + "<b>How does it work?</b><br>A finished song is one recording, so the parts can't simply be taken out. Demucs, a free AI model trained on a lot of music, listens to the song and works out which sounds belong to which part.<br><br>"
             + "It runs on your computer and uploads nothing. Results are usually very good, but you may hear faint traces of other instruments.</body></html>";
-
-    private static JComponent info() {
-        JLabel i = new JLabel(new Ui.InfoIcon());
-        i.setToolTipText(ABOUT_STEMS);
-        i.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        i.addMouseListener(new java.awt.event.MouseAdapter() { // no waiting on this one
-            int before;
-            @Override public void mouseEntered(java.awt.event.MouseEvent e) { before = ToolTipManager.sharedInstance().getInitialDelay(); ToolTipManager.sharedInstance().setInitialDelay(80); }
-            @Override public void mouseExited(java.awt.event.MouseEvent e) { ToolTipManager.sharedInstance().setInitialDelay(before); }
-        });
-        return i;
-    }
 
     private static <E extends Enum<E>> JComboBox<E> combo(E[] v, String saved) {
         JComboBox<E> b = new JComboBox<>(v);
@@ -131,7 +122,7 @@ final class StemsBar extends JPanel {
             JCheckBox b = Ui.check(s, keep.contains(s));
             b.setFont(Ui.font(Font.PLAIN, 12));
             b.addActionListener(e -> { if (recipe().parts().size() == ((Kind) kind.getSelectedItem()).parts.size()) fill(((Kind) kind.getSelectedItem()).parts); changed(); }); // unticking the last one means all
-            parts.add(b);
+            parts.add(b); Tips.explain(parts);
         }
         parts.revalidate(); parts.repaint();
         usable();
@@ -352,7 +343,7 @@ final class StemsBar extends JPanel {
     }
 
     /** Before a run that includes stems. 0 = go ahead (installing first if needed), 1 = leave the stems out, anything else = stop. */
-    int ready() { return Stems.installed() ? 0 : offer("Install and continue", "Continue without stems", "Cancel"); }
+    int ready() { return Stems.installed() || pretend != null ? 0 : offer("Install and continue", "Continue without stems", "Cancel"); }
 
     // ------------------------------------------------------------------ running
 
@@ -360,9 +351,9 @@ final class StemsBar extends JPanel {
     int run(List<Job> jobs, boolean skip) throws InterruptedException {
         if (jobs.isEmpty()) return 0;
         try {
-            if (!Stems.installed()) { host.log("Installing the stems add-on"); Stems.install(host::status, host.cancel()); }
+            if (!Stems.installed() && pretend == null) { host.log("Installing the stems add-on"); Stems.install(host::status, host.cancel()); }
             host.log("Splitting " + jobs.size() + (jobs.size() == 1 ? " song" : " songs") + " into stems on: " + (Stems.gpu(card) ? runsOn() : "the processor"));
-            return Stems.split(jobs, skip, this::ask, host::log, host::status, host.cancel());
+            return Stems.split(jobs, skip, this::ask, host::log, host::status, host.cancel(), pretend);
         } catch (java.io.IOException ex) {
             host.log("  STEMS FAILED: " + ex.getMessage());
             return -1;

@@ -11,7 +11,7 @@ JAVA=build/mac/Mixcarver.app/Contents/runtime/Contents/Home/bin/java
 HOME_=$PWD/build/mac/home; W=$PWD/build/mac/work; SHOTS=$PWD/build/mac/shots
 bad=0
 # each test gets its own settings and queue, so that none sees what another chose, and is ended if it hangs
-t() { local name=$1; shift; echo "== $name"; perl -e 'alarm shift; exec @ARGV or exit 127' 900 "$JAVA" -Dstdout.encoding=UTF-8 -Dmixcarver.home="$HOME_" -Dmixcarver.settings="mixcarver-test-$name" -Dmixcarver.queue="$W/queue-$name" -cp build/t "$@" || { echo "FAILED: $name"; return 1; }; }
+t() { local name=$1; shift; echo "== $name"; perl -e 'alarm shift; exec @ARGV or exit 127' 900 "$JAVA" -Dstdout.encoding=UTF-8 -Dmixcarver.home="$HOME_" -Dmixcarver.settings="mixcarver-test-$name" -Dmixcarver.queue="$W/queue-$name" -cp build/t:res "$@" || { echo "FAILED: $name"; return 1; }; }
 t SelfTest mixcarver.SelfTest || bad=1
 t MacTest mixcarver.MacTest "$SHOTS" || bad=1
 "$HOME_/tools/ffmpeg" -loglevel error -y -f lavfi -i anoisesrc=d=1391:c=pink:a=0.2 "$W/noise.mp3"
@@ -28,6 +28,10 @@ t PackTest mixcarver.PackTest "$W/pack" || bad=1
 t ArtistTest -Dmixcarver.session="$W/s3" mixcarver.ArtistTest "$W/noise.mp3" "$SHOTS" || bad=1
 t MeasureTest mixcarver.MeasureTest "$W/measure" || bad=1
 t LibraryTest -Dmixcarver.library="$W/library/lib" mixcarver.LibraryTest "$HOME_/song" "$W/library" || bad=1
+t LoopTest mixcarver.LoopTest "$W/loop" || bad=1
+# these depend on the screen and the sound of the machine, so a failure is shown, but does not stop the build
+for part in CUT END; do t "Tour$part" -Dmixcarver.tour=true -Dmixcarver.session="$W/tour$part" mixcarver.TourTest "$SHOTS/tour$part" dark wide $part || echo "LOOK AT: Tour$part"; done
+t TipsTest -Dmixcarver.session="$W/tips" mixcarver.TipsTest "$SHOTS/tips" dark || echo "LOOK AT: TipsTest"
 wait $q || bad=1; cat "$W/queue.txt"
 wait $p || bad=1; cat "$W/phones.txt"
 exit $bad

@@ -21,7 +21,8 @@ abstract class Ui {
     static final Color ON_ACCENT = new Theme.Shade(0xFFFFFF, 0x0A0A1E), ON_MINT = new Color(0x0A0A1E);
     static final Color LINE = new Theme.Shade(0xDDDDE3, 0x343640), SELECT = new Theme.Shade(0xDDF7F2, 0x1D4742), HOVER = new Theme.Shade(0xF3F6F8, 0x282A34), STRIPE = new Theme.Shade(0xFAFAFB, 0x22242D);
 
-    final Preferences prefs = Preferences.userRoot().node(System.getProperty("mixcarver.settings", "mixcarver")) /* tests use their own */;
+    final Preferences prefs;
+    Ui(Preferences p) { prefs = p; }
 
     static JComponent card(String num, String title, JComponent top, JComponent body, JComponent foot) { return card(num, title, null, top, body, foot); }
     static JComponent card(String num, String title, String hint, JComponent top, JComponent body, JComponent foot) {
@@ -87,6 +88,7 @@ abstract class Ui {
             setBorder(new EmptyBorder(0, 8, 0, 8));
             setBackground(Grid.back(t, sel, r));
             setForeground(NAVY);
+            if (time(v)) setFont(clock(Font.PLAIN, 14));
             setToolTipText(v != null && String.valueOf(v).length() > 24 ? String.valueOf(v) : null);
             return this;
         }
@@ -242,6 +244,29 @@ abstract class Ui {
         }
     }
     static JCheckBox check(String s, boolean v) { JCheckBox c = new JCheckBox(s, v); c.setOpaque(false); c.setFont(font(Font.PLAIN, 13)); c.setForeground(NAVY); return c; }
+    static final Color DOUBT = new Theme.Shade(0xFEF6D8, 0x332D17), DOUBT_LINE = new Theme.Shade(0xD9A400, 0xFACC15);
+    private static void doubtful(Component c, Graphics g0) {
+        Graphics2D g = smooth(g0.create());
+        g.setColor(DOUBT); g.fillRoundRect(0, 0, c.getWidth() - 1, c.getHeight() - 1, 10, 10);
+        g.setColor(DOUBT_LINE); g.drawRoundRect(0, 0, c.getWidth() - 1, c.getHeight() - 1, 10, 10);
+        g.dispose();
+    }
+
+    /** A tick box that can be marked as one to think about first. */
+    static final class DoubtBox extends JCheckBox {
+        private boolean doubt;
+        DoubtBox(String s) { super(s); setOpaque(false); setFont(font(Font.PLAIN, 13)); setForeground(NAVY); setBorder(new EmptyBorder(4, 5, 4, 7)); }
+        void doubt(boolean on) { if (doubt != on) { doubt = on; repaint(); } }
+        boolean doubted() { return doubt; }
+        @Override protected void paintComponent(Graphics g) { if (doubt) doubtful(this, g); super.paintComponent(g); }
+    }
+
+    /** The reason, in the same colours. */
+    static final class DoubtNote extends JLabel {
+        DoubtNote() { setFont(font(Font.PLAIN, 12)); setForeground(NAVY); setBorder(new EmptyBorder(5, 10, 6, 10)); setMinimumSize(new Dimension(10, 27)); setVisible(false); }
+        @Override protected void paintComponent(Graphics g) { doubtful(this, g); super.paintComponent(g); }
+    }
+
     static JLabel label(String s) { JLabel l = plain(s); l.setFont(font(Font.BOLD, 13)); l.setForeground(NAVY); return l; }
     /** A line under a list. Pointing at it shows all of it, for when the space is short. */
     static JLabel status(String s) {
@@ -255,6 +280,22 @@ abstract class Ui {
     static JLabel plain(String s) { return new JLabel(s); }
     static String html(String s) { return "<html>" + s.replace("&", "&amp;").replace("<", "&lt;") + "</html>"; }
     /** Taken this way, letters that Segoe UI lacks (Japanese and so on) come from another font. */
+    /** A blue i that explains something, without waiting. */
+    static JComponent info(String text) {
+        JLabel i = new JLabel(new InfoIcon());
+        i.setToolTipText(text);
+        i.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        i.addMouseListener(new java.awt.event.MouseAdapter() {
+            int before;
+            @Override public void mouseEntered(java.awt.event.MouseEvent e) { before = ToolTipManager.sharedInstance().getInitialDelay(); ToolTipManager.sharedInstance().setInitialDelay(80); }
+            @Override public void mouseExited(java.awt.event.MouseEvent e) { ToolTipManager.sharedInstance().setInitialDelay(before); }
+        });
+        return i;
+    }
+
+    /** For times, so that 0:20 can't be taken for 0.20. */
+    static Font clock(int style, int size) { return javax.swing.text.StyleContext.getDefaultStyleContext().getFont(Os.CLOCK, style, size); }
+    static boolean time(Object v) { return v instanceof String s && s.matches("\\d+(:\\d\\d)+(\\.\\d+)?"); }
     static Font font(int style, int size) { return javax.swing.text.StyleContext.getDefaultStyleContext().getFont(Os.FONT, style, size).deriveFont((float) size); } // derived, because a change of theme replaces the original kind
     static Graphics2D smooth(Graphics g) { Graphics2D g2 = (Graphics2D) g; g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON); return g2; }
 

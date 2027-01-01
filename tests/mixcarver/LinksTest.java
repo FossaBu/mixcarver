@@ -16,6 +16,8 @@ public final class LinksTest {
         BufferedImage b = new BufferedImage(c.getWidth(), c.getHeight(), BufferedImage.TYPE_INT_RGB); c.paint(b.getGraphics()); ImageIO.write(b, "png", new File(f));
     } catch (Exception e) { throw new RuntimeException(e); } }); }
 
+    static void shotNow(Component c, String f) { try { BufferedImage b = new BufferedImage(c.getWidth(), c.getHeight(), BufferedImage.TYPE_INT_RGB); c.paint(b.getGraphics()); ImageIO.write(b, "png", new File(f)); } catch (Exception e) { throw new RuntimeException(e); } }
+
     static JButton button(Container c, String text) {
         for (Component x : c.getComponents()) {
             if (x instanceof JButton b && text.equals(b.getText())) return b;

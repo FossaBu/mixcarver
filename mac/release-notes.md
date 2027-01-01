@@ -1,6 +1,32 @@
 **This is an experimental version for Macs with an Apple chip (M1 or newer) and macOS 14 or newer.** It has passed automatic tests on GitHub's virtual Macs, but hasn't been tried by a person on a real one yet. For Windows, use the release marked *Latest*.
 
-It does what Mixcarver 2.6.0 for Windows does: save songs and playlists from links, cut long mixes into tracks, and split songs into stems.
+It does what Mixcarver 2.7.0 for Windows does: save songs and playlists from links, cut long mixes into tracks, and split songs into stems.
+
+### New since 2.6.0 beta 1
+
+**A tutorial you learn by doing**
+- Press **Tutorial** at the top. It has a checklist and a blue border around what to press next, and it takes you through cutting a mix, splitting a beat, making drum loops, and filling a sample pack from the queue
+- It uses practice songs that come with the app, in a window of its own, so your list, settings and queue stay as they are
+- Start with any part, and end it whenever you like
+
+**Help where you need it**
+- Point at a button to read what it does
+- The blue **i** next to *Sort into folders* explains sample packs, with an example of the folders
+- A short tip shows now and then. **Stop showing tips** turns them off, and a tick box in the *Tutorial* menu turns them on again
+
+**Go on with what you saved**
+- When the app has finished saving, it offers to add the new files to your list, so you can cut or split them again
+- **Add to list when saved** does it every time
+
+**Listen and cut**
+- Type a time to move the play line there. `1:20` and `1.20` both work
+- Times are easier to read
+
+**Mixcloud mixes**
+- The app now explains in yellow why **Cut into tracks** is off for them: the times on those pages can be a few seconds off or miss songs
+
+**Fixed**
+- Loops saved from the queue have their tempo and bars in the file name again
 
 ### New since 2.5.0 beta 2
 

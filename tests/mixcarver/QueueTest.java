@@ -55,7 +55,7 @@ public final class QueueTest {
         Item mix = file(tone("mix.mp3", 60)), one = file(tone("one.mp3", 4)), two = file(tone("two.mp3", 5));
         mix.artist = "Host"; mix.title = "Big mix"; mix.album = "Big mix";
         mix.lists.put("By hand", new ArrayList<>(List.of(new Mark(0, "A", "First"), new Mark(20, "B", "Second"), new Mark(40, "C", "Third")))); mix.use = "By hand"; mix.cutChoice = true;
-        mix.marks().get(1).on = false; mix.marks().get(2).fadeOut = 2; mix.marks().get(2).stems.on = true; mix.marks().get(2).stems.recipe = recipe();
+        mix.marks().get(1).on = false; mix.marks().get(0).bars = 8; mix.marks().get(2).fadeOut = 2; mix.marks().get(2).stems.on = true; mix.marks().get(2).stems.recipe = recipe();
         mix.cover.pick = Cover.Pick.CUSTOM; mix.cover.custom = new byte[]{1, 2, 3};
         one.artist = "One"; one.title = "Song"; two.artist = "Two"; two.title = "Song";
 
@@ -76,8 +76,8 @@ public final class QueueTest {
         Fake h = new Fake();
         String m = new QueueRun(q, h).run();
         check(m, m.equals("Saved 3 files and split 1 song into stems.") && q.open() == 0 && q.all().stream().allMatch(e -> e.state == Queue.State.DONE));
-        check("files: " + saved(), saved().equals(List.of("Big mix/01 - A - First.mp3", "Big mix/03 - C - Third.mp3", "One - Song.mp3")));
-        check("the length of a cut", Math.abs(Media.length(out.resolve("Big mix/01 - A - First.mp3"), () -> false) - 20) < 0.2);
+        check("files: " + saved(), saved().equals(List.of("Big mix/01 - A - First 96 BPM 8 bars.mp3", "Big mix/03 - C - Third.mp3", "One - Song.mp3")));
+        check("the length of a cut", Math.abs(Media.length(out.resolve("Big mix/01 - A - First 96 BPM 8 bars.mp3"), () -> false) - 20) < 0.2);
         check("nothing left to do", new QueueRun(q, new Fake()).run().startsWith("Nothing"));
 
         // two songs with the same name must not overwrite each other, also in different runs

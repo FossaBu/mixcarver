@@ -36,7 +36,8 @@ final class Cutter extends JDialog {
     final Player player;
     private static final Icon PLAY = Glyph.PLAY.icon(14, null), PAUSE = Glyph.PAUSE.icon(14, null);
     final JButton playBtn = Ui.small("Play", Glyph.PLAY, e -> toggle()), cutBtn = new Ui.MainButton("Cut here");
-    final JLabel time = Ui.label("0:00"), note = Ui.muted(" ");
+    final JTextField time = Ui.field();     // where the line is. It can be typed too
+    final JLabel total = Ui.muted(""), note = Ui.muted(" ");
     final Strip whole = new Strip(false), close = new Strip(true);
     final JComboBox<String> speedBox = new JComboBox<>(Arrays.stream(SPEEDS).mapToObj(s -> Timestamps.plain(s) + "×").toArray(String[]::new));
     private static boolean chatShown = true; // kept until the app is closed
@@ -60,6 +61,12 @@ final class Cutter extends JDialog {
     private boolean resume;                // whether it was playing before that
     private boolean dragging;              // the line was moved, not just tapped
     private Row only;                      // the one track that is playing, or null when it plays on through the cuts
+    JButton okBtn, noBtn, hearBtn;
+    Runnable leave;                        // what closing the window does instead, in the tutorial
+    double typed = Double.NaN;             // the last time that was typed, -1 if it couldn't be read
+    private boolean marking;               // the time was clicked, and has the keys
+    static java.util.prefs.Preferences own; // where the tutorial remembers fades, so that the user's stay
+    private static java.util.prefs.Preferences prefs() { return own != null ? own : Theme.prefs(); }
     final JButton artistBtn = Ui.quiet("Set artist…", Glyph.PERSON, e -> setArtist());
     final JButton snap = Ui.quiet("Snap line to hit", Glyph.SNAP, e -> snap());
     final JButton fadeBtn = Ui.quiet("Play fade out", Glyph.PLAY, e -> hearFade());
@@ -97,11 +104,26 @@ final class Cutter extends JDialog {
         JButton back = Ui.small("− 5 s", null, e -> move(-5)), on = Ui.small("+ 5 s", null, e -> move(5)), del = Ui.quiet("Remove", Glyph.BIN, e -> remove()),
                 less = Ui.quiet("− 0.1 s", null, e -> nudge(-0.1)), more = Ui.quiet("+ 0.1 s", null, e -> nudge(0.1)), hear = Ui.quiet("Play track", Glyph.PLAY, e -> hear()),
                 ok = Ui.small("Use these cuts", Glyph.CHECK, e -> accept()), no = Ui.quiet("Cancel", null, e -> cancel());
+        okBtn = ok; noBtn = no; hearBtn = hear;
         del.setToolTipText("Remove the selected cuts (their sound joins the track before)");
         hear.setToolTipText("Play the selected track from its start, and stop at the next cut"); fadeBtn.setToolTipText("Play the selected track from 2 seconds before it fades out, and stop where it ends"); playBtn.setToolTipText("Play on from the line, through all the cuts"); less.setToolTipText("Move the selected cut a little earlier"); more.setToolTipText("Move the selected cut a little later");
         for (JButton b : List.of(playBtn, cutBtn, back, on, del, less, more, hear, fadeBtn, in, out)) b.setFocusable(false); // so Space always means play
         playBtn.setPreferredSize(new Dimension(90, 28)); playBtn.setMinimumSize(new Dimension(90, 28));
-        time.setPreferredSize(new Dimension(150, 20));
+        time.setFont(Ui.clock(Font.BOLD, 15)); total.setFont(Ui.clock(Font.PLAIN, 13)); time.setHorizontalAlignment(SwingConstants.RIGHT); time.setPreferredSize(new Dimension(102, 28)); time.setMinimumSize(new Dimension(72, 28)); time.setMaximumSize(new Dimension(102, 28));
+        time.getAccessibleContext().setAccessibleName("Time of the line");
+        time.setToolTipText("<html>Where the line is. Click it, type a time and press Enter to go there,<br>such as <b>1:05</b> or <b>1:05.25</b>. <b>1.05</b> means 1:05 too. Esc leaves it as it was.</html>");
+        time.addActionListener(e -> typed());
+        time.addMouseListener(new MouseAdapter() { // the first click marks all of it, so that typing replaces the old time, even if the mouse moved a little
+            private boolean fresh;
+            @Override public void mousePressed(MouseEvent e) { fresh = e.getClickCount() == 1 && !marking; marking = true; }
+            @Override public void mouseReleased(MouseEvent e) { if (fresh) time.selectAll(); }
+        });
+        time.addFocusListener(new FocusAdapter() {
+            @Override public void focusGained(FocusEvent e) { time.selectAll(); }
+            @Override public void focusLost(FocusEvent e) { marking = false; if (!e.isTemporary()) showTime(); }
+        });
+        time.registerKeyboardAction(e -> table.requestFocusInWindow(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_FOCUSED);
+        total.setPreferredSize(new Dimension(76, 20));
         speedBox.setSelectedIndex(2);
         speedBox.setFont(Ui.font(Font.PLAIN, 12)); speedBox.setMaximumSize(new Dimension(76, 28)); speedBox.setPreferredSize(new Dimension(76, 26));
         speedBox.setFocusable(false);
@@ -127,7 +149,10 @@ final class Cutter extends JDialog {
         loopBox.setToolTipText("Play the selected track over and over, to hear whether it loops well. You can also press L. Nothing about the saved file changes");
         player.gain = this::gain;
         Ui.width(table, 5, 110, 140); Ui.width(table, 6, 96, 110);
-        Ui.width(table, 0, 34, 40); Ui.width(table, 1, 84, 96); Ui.width(table, 2, 70, 84);
+        Ui.width(table, 0, 34, 40); Ui.width(table, 1, 94, 108); Ui.width(table, 2, 74, 88);
+        for (int i = 1; i < 3; i++) table.getColumnModel().getColumn(i).setCellRenderer(new javax.swing.table.DefaultTableCellRenderer() {
+            @Override public Component getTableCellRendererComponent(JTable t, Object v, boolean sel, boolean foc, int r, int c) { super.getTableCellRendererComponent(t, v, sel, foc, r, c); setFont(Ui.clock(Font.PLAIN, 14)); return this; }
+        });
         table.getSelectionModel().addListSelectionListener(e -> { aim(false); showFades(); repaint(); });
         table.addMouseListener(new MouseAdapter() {
             @Override public void mousePressed(MouseEvent e) { int r = table.rowAtPoint(e.getPoint());
@@ -155,7 +180,7 @@ final class Cutter extends JDialog {
             }, "comments");
             t.setDaemon(true); t.start();
         } north.add(strips, BorderLayout.CENTER);
-        north.add(Ui.row(playBtn, back, on, Box.createHorizontalStrut(8), Ui.muted("Speed"), speedBox, Box.createHorizontalStrut(8), time, Box.createHorizontalGlue(), Ui.muted("Zoom"), out, zoomed, in, Box.createHorizontalStrut(12), cutBtn), BorderLayout.SOUTH);
+        north.add(Ui.row(playBtn, back, on, Box.createHorizontalStrut(8), Ui.muted("Speed"), speedBox, Box.createHorizontalStrut(8), time, total, Box.createHorizontalGlue(), Ui.muted("Zoom"), out, zoomed, in, Box.createHorizontalStrut(12), cutBtn), BorderLayout.SOUTH);
         note.setText("Space plays and pauses, M cuts, the arrow keys move 5 seconds, or 1 with Shift.");
         note.setMinimumSize(new Dimension(10, 16));
         JPanel tools = new JPanel(new GridLayout(2, 1, 0, 6));
@@ -192,6 +217,7 @@ final class Cutter extends JDialog {
         });
         split.setBorder(null); split.setOpaque(false); split.setDividerSize(14); split.setFocusable(false);
         root.add(split, BorderLayout.CENTER); root.add(south, BorderLayout.SOUTH);
+        Tips.explain(root);
         setContentPane(root);
         key("SPACE", this::toggle); key("L", loopBox::doClick); key("S", this::snap); key("M", this::cut); key("LEFT", () -> move(-5)); key("RIGHT", () -> move(5));
         key("shift LEFT", () -> move(-1)); key("shift RIGHT", () -> move(1)); key("PLUS", () -> zoom(-1)); key("ADD", () -> zoom(-1)); key("EQUALS", () -> zoom(-1)); key("MINUS", () -> zoom(1)); key("SUBTRACT", () -> zoom(1)); key("DELETE", this::remove); key("ESCAPE", this::cancel);
@@ -286,6 +312,7 @@ final class Cutter extends JDialog {
         tick.start();
         refresh();
         table.setRowSelectionInterval(0, 0);
+        SwingUtilities.invokeLater(table::requestFocusInWindow); // and not the time, or Space would be typed into it
         setVisible(true);
         return result;
     }
@@ -416,9 +443,40 @@ final class Cutter extends JDialog {
         fades = f.toArray(double[][]::new);
         limit();
         close.follow();
-        time.setText(Timestamps.show(Math.floor(line() * 10) / 10) + " / " + Exporter.hms(length));
+        if (!time.isFocusOwner()) showTime(); // not while a time is being typed
         playBtn.setText(player.playing() ? "Pause" : "Play"); playBtn.setIcon(player.playing() ? PAUSE : PLAY);
         whole.repaint(); close.repaint();
+    }
+
+    private void showTime() {
+        String s = Timestamps.show(player.playing() ? Math.floor(line() * 10) / 10 : line());
+        if (!s.equals(time.getText())) time.setText(s);
+        total.setText("/ " + Exporter.hms(length));
+    }
+
+    /** Goes to the time that was typed. */
+    private void typed() {
+        String s = time.getText().trim();
+        double t = moment(s), dotted = s.matches("\\d{1,3}[.,][0-5]\\d") ? moment(s.replaceFirst("[.,]", ":")) : Double.NaN; // there is no colon on the number pad, so 1.05 is 1:05 too
+        boolean dot = dotted < length;
+        if (dot) t = dotted;
+        typed = -1;
+        if (Double.isNaN(t)) { note.setText("Type a time such as 1:05 or 1:05.25."); time.selectAll(); return; }
+        if (length > 0 && t >= length) { note.setText("It is only " + Exporter.hms(length) + " long."); time.selectAll(); return; }
+        if (scrub != null) return;
+        table.requestFocusInWindow(); // so that Space plays again
+        typed = t;
+        if (Math.abs(t - line()) > 0.006) go(t); // the time it shows is rounded, and Enter alone mustn't move the line off a hit
+        note.setText(dot ? "Read as " + Timestamps.show(t) + ", minutes and seconds." : t > 0 && t < 1 ? "That is less than a second in. For 20 seconds type 0:20" : " ");
+    }
+
+    /** Reads 1:05, 1:05.25, 1:02:03 or 65.25 seconds. NaN if it is none of them. */
+    static double moment(String s) {
+        s = s.trim().replace(',', '.');
+        if (!s.matches("(\\d+:){0,2}(\\d+(\\.\\d*)?|\\.\\d+)")) return Double.NaN;
+        double v = 0;
+        for (String x : s.split(":")) v = v * 60 + Double.parseDouble(x);
+        return v;
     }
 
     // ------------------------------------------------------------------ fades
@@ -465,14 +523,14 @@ final class Cutter extends JDialog {
     }
 
     /** What was last used, apart for long tracks and for loops. */
-    private static double last(String key, boolean loop) { return Math.max(0.001, Math.min(60, Theme.prefs().getDouble(loop ? key + "Loop" : key, !loop ? 3 : key.equals("fadeIn") ? 0.002 : 0.005))); }
+    private static double last(String key, boolean loop) { return Math.max(0.001, Math.min(60, prefs().getDouble(loop ? key + "Loop" : key, !loop ? 3 : key.equals("fadeIn") ? 0.002 : 0.005))); }
 
     /** Something this short, or with bars, is a loop or a hit, and three seconds of fade would be far too much for it. */
     private boolean loop(int row) { return rows.get(row).bars > 0 || end(row) - rows.get(row).start <= 15; }
 
     private void timed(JSpinner s, String key) {
         int r = table.getSelectedRow();
-        if (!filling && r >= 0 && r < rows.size()) Theme.prefs().putDouble(loop(r) ? key + "Loop" : key, (Double) s.getValue());
+        if (!filling && r >= 0 && r < rows.size()) prefs().putDouble(loop(r) ? key + "Loop" : key, (Double) s.getValue());
         fade(s == inTime, s == outTime, false);
     }
 
@@ -709,10 +767,14 @@ final class Cutter extends JDialog {
     }
 
     void cancel() {
+        if (leave != null) { leave.run(); return; }
         stopEdit();
         if (edited && JOptionPane.showConfirmDialog(this, "Close without using these cuts?", "Listen and cut", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
         shut();
     }
+
+    /** Closes it without asking, and without the cuts. */
+    void quit() { if (!shut) shut(); }
 
     final class Rows extends AbstractTableModel {
         final String[] cols = {"#", "Start", "Length", "Artist", "Title", "Fades", "Tempo"};

@@ -10,7 +10,7 @@ mkdir build\classes
 "%JDK%\bin\javac" -encoding UTF-8 --release 21 -d build\classes src\mixcarver\*.java || goto :fail
 (echo Main-Class: mixcarver.App& echo Add-Exports: java.desktop/com.jetbrains.desktop)> build\manifest.txt
 if not exist dist mkdir dist
-"%JDK%\bin\jar" cfm dist\Mixcarver.jar build\manifest.txt -C build\classes . || goto :fail
+"%JDK%\bin\jar" cfm dist\Mixcarver.jar build\manifest.txt -C build\classes . -C res . || goto :fail
 
 if not exist dist\runtime (
   echo Creating bundled Java runtime...

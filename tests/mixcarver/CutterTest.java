@@ -5,6 +5,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
 import java.nio.file.*;
+import java.util.stream.*;
 import java.util.*;
 import java.util.List;
 
@@ -138,6 +139,11 @@ public final class CutterTest {
         WindowTest.ui(() -> { WindowTest.check("playing", c.player.playing(), true); near("moves in real time", c.player.at(), 103.2, 0.6); c.toggle(); });
         double[] at = {c.player.at()};
         Thread.sleep(300); near("stands still", c.player.at(), at[0], 0.001);
+        WindowTest.ui(() -> { // typing a time
+            WindowTest.check("read times", Stream.of("1:05", "1:05.25", "1:02:03", "65,5", "1:", "x", "", "1:2:3:4").map(Cutter::moment).toList(), List.of(65.0, 65.25, 3723.0, 65.5, Double.NaN, Double.NaN, Double.NaN, Double.NaN));
+            for (String[] x : new String[][]{{"3:20.5", "200.5"}, {"11:45", "200.5"}, {"soon", "200.5"}, {"1.45", "105"}, {"2,05", "125"}, {"12.30", "12.3"}, {"1:43.5", "103.5"}}) { c.time.setText(x[0]); c.time.postActionEvent(); near("typed " + x[0], c.line(), Double.parseDouble(x[1]), 0.001); }
+        });
+        Thread.sleep(200); WindowTest.ui(() -> WindowTest.check("shows it", c.time.getText(), "1:43.50"));
         WindowTest.ui(() -> { c.go(115); c.nudge(5); near("nudge moves the cut", c.rows.get(1).start, 108, 0.001); c.go(250); c.cut(); c.go(400); c.cut(); c.model.setValueAt("Artist B", 2, 3); c.model.setValueAt("Second = song", 2, 4); c.model.setValueAt("4:20", 2, 1); });
         WindowTest.ui(() -> { near("typed time", c.rows.get(2).start, 260, 0.001); c.table.setRowSelectionInterval(3, 3); c.remove(); WindowTest.check("removed", c.rows.size(), 3); });
         Thread.sleep(200);

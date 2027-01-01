@@ -69,7 +69,7 @@ public final class WindowTest {
     static String finish(String want) throws Exception {
         until("finish box: " + want, 100, () -> !app.busy && dialog() != null);
         String[] m = {""};
-        ui(() -> { m[0] = String.valueOf(((JOptionPane) javax.swing.SwingUtilities.getAncestorOfClass(JOptionPane.class, button(dialog(), "Close"))).getMessage()); });
+        ui(() -> { Object o = ((JOptionPane) javax.swing.SwingUtilities.getAncestorOfClass(JOptionPane.class, button(dialog(), "Close"))).getMessage(); m[0] = String.valueOf(o instanceof Object[] l ? l[0] : o); });
         check("finish box", m[0], want);
         if (button(dialog(), "Open folder") == null) check("open folder", "missing", "there");
         return m[0];

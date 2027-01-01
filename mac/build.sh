@@ -9,7 +9,7 @@ JDK=${JAVA_HOME:-$(/usr/libexec/java_home -v 21+)}
 OUT=build/mac
 rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/jar" "$OUT/Mixcarver.iconset" "$OUT/dmg" release
 "$JDK/bin/javac" -encoding UTF-8 --release 21 -d "$OUT/classes" src/mixcarver/*.java
-"$JDK/bin/jar" cfe "$OUT/jar/Mixcarver.jar" mixcarver.App -C "$OUT/classes" .
+"$JDK/bin/jar" cfe "$OUT/jar/Mixcarver.jar" mixcarver.App -C "$OUT/classes" . -C res .
 "$JDK/bin/java" -Djava.awt.headless=true -cp "$OUT/classes" mixcarver.MakeIcon "$OUT/Mixcarver.iconset" mac
 iconutil -c icns -o "$OUT/Mixcarver.icns" "$OUT/Mixcarver.iconset"
 

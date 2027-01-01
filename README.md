@@ -126,6 +126,21 @@ If any are missing, the app offers to download them when you first add a link or
 
 The save folder, format and *Square* are remembered separately for links and for files.
 
+### Learning it step by step
+
+Press **Tutorial** at the top of the window. The app also offers it once, the first time you start it. It uses two short practice songs that come with the app, and has four parts:
+
+1. **Cut a mix**: search, listen, type a time, cut there, name the tracks and save them.
+2. **Split a beat**: take the drums out of a song. The stems were made beforehand, so this takes seconds. Your own songs take longer.
+3. **Make drum loops**: snap to the hits, hear the loop repeat, and set short fades and the tempo.
+4. **Sample pack and queue**: put the loops in a pack, line up another song, and save everything at once.
+
+- You can begin with any part. The first search is a real one. After that it goes on with the practice songs. A pulsing blue border marks what to press next, and the other buttons are locked meanwhile, so nothing can go wrong.
+- It runs in a window of its own. Your list, settings and queue stay as they are.
+- At the end of the first part you hear the track you cut before you save it.
+- **End tutorial**, Esc or closing the window ends it at any point. It asks first.
+- What you save is really saved, in a folder *Mixcarver tutorial* where you usually save. Delete it whenever you like. The practice songs are kept in `~/.mixcarver/practice`.
+
 ### Searching
 Type words instead of a link. Under the box, choose what to find and where:
 - **Songs** searches YouTube, SoundCloud, Mixcloud and HearThis.at. Mixcloud and HearThis.at are mostly long mixes and radio shows. Tick the results you want.
@@ -165,12 +180,13 @@ When you close the app, it asks whether to keep your work for next time or clear
   - **Play** goes on through all the cuts. **Play track** plays only the selected track and stops at the next cut. A click in the picture plays on from there.
   - Drag the play line to hear where you are. This pauses playing. The music keeps its own pitch however slowly or fast you drag, and dragging backwards plays it in reverse. Very fast drags play short stretches of it instead. When you stop moving, the sound stops too, even with the button still down.
   - Zoom the lower picture with the mouse wheel or the Zoom buttons, from 10 minutes down to 2 seconds. It starts at 20 seconds for every song. Drag the grip under it to make it taller.
+  - **Type a time**: click the time next to *Play*, type one such as 1:05 or 1:05.25, and press Enter. The line goes there. 1.05 means 1:05 too, for those who use the number pad.
   - **Snap line to hit** (or S) moves the play line to the start of the nearest drum hit, before or after it. If you used a cut last, the button says **Snap cut to hit** and moves that cut instead. See [Loops and sample packs](#loops-and-sample-packs).
   - Tick **Loop** (or L) to repeat the selected track without a gap.
   - Tick *Fade in* or *Fade out* and set how long the selected tracks take to fade, from 1 ms to 60 s. You can type it too, such as `5 ms` or `2 s`. While **Same for every track** is ticked, all tracks share the same fades, also the ones you cut later. Untick it to give every track its own fades back. You hear the fades when you play the mix, and the picture shows them. **Play fade out** plays only that part of a track. With *Same as the file* or *M4A*, tracks with a fade are encoded once more at high quality, because sound that changes can't be copied as it is. The others are still copied without loss.
   - *Speed* plays from half to four times as fast at the same pitch. It doesn't change what is saved.
   - Nothing is streamed: a song from a link is downloaded in full first, and saving uses that same download. It is kept, so it isn't downloaded again the next time, until you choose **Clear** when closing the app. While this window is open, it also uses about 170 MB of disk space for each hour of sound.
-- For Mixcloud, the app also reads the track times on the mix's page. They can be a few seconds off, or miss songs, so nothing is cut by them until you tick *Cut into tracks* or check them in *Listen and cut*. Parts without a known song are called *Unknown*.
+- For Mixcloud, the app also reads the track times on the mix's page. They can be a few seconds off, or miss songs, so nothing is cut by them until you tick *Cut into tracks* or check them in *Listen and cut*. The box is marked in yellow for these mixes, with the reason under it. Parts without a known song are called *Unknown*.
 - A coloured tag next to *Listen and cut* shows when a mix has track times or a tracklist. Click it to see the songs. In the song list, *Tracklist* or *Track times* says the same.
 - Some pages list the songs without times. In *Listen and cut* that list is next to your cuts, and each new cut is named after the next song. Double-click a song there to give its name to the selected track.
 - Comments that people left at a moment of the song, on SoundCloud and YouTube, show as purple dots on the upper picture in *Listen and cut*. Point at one to read it, or untick *comments* to hide them. They are only a help and never become cuts. Names aren't shown or kept.
@@ -234,6 +250,7 @@ The **+ Stems** button on each song is separate from the tick that saves it, so 
 - Select one or more (hold Shift or Cmd, or press *Select all*) and set the type, quality, format and the parts to keep underneath. A change applies to every selected song that has stems on.
 - To treat songs differently, select them separately.
 - **Add to list when done** adds the finished stems to *Files on this Mac*, so you can cut them or listen to them right away.
+- **Add to list when saved** does the same with everything you save. Without it, the app asks each time it has finished, and you can choose there to always do it.
 - To split a file on this Mac without saving a copy, untick it and leave its stems on. The stems go next to the original.
 - **Measure songs for the planned player app** is off unless you turn it on, by clicking *Runs on*. The app then notes how each song's stems sound while it splits them: rhythm, notes, tone and loudness, but no sound itself. It also lists the files it saves and the links they came from. A player that is planned for later can use this to find songs that share something you like. It adds 2 to 3 seconds and about 150 KB a song. Everything stays on your Mac in `~/.mixcarver/library`; delete that folder to remove it. Splitting into 4 or 6 stems tells the player more than only vocals and instrumental.
 - **Runs on** shows whether the graphics part of the Apple chip or the processor does the work. Click it to measure again, or to choose [another engine](#two-stem-engines) or the processor.
@@ -329,6 +346,6 @@ It is meant for things you may lawfully save, such as your own uploads, Creative
 This project hosts no music, and has no wish to infringe anyone's rights. If something **in this repository** concerns you, please open an issue saying what it is and what you would like changed. Reasonable requests will be dealt with promptly.
 
 ## Licence
-The app's own code is under the [MIT licence](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the projects it builds on, above all [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org) and [Demucs](https://github.com/adefossez/demucs).
+The app's own code is under the [MIT licence](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the practice songs of the tutorial, which are not under that licence, and for the projects it builds on, above all [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org) and [Demucs](https://github.com/adefossez/demucs).
 
 "YouTube" and "YouTube Music" are trademarks of Google LLC. Other site names belong to their owners.

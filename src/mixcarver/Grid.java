@@ -110,7 +110,7 @@ class Grid extends JTable {
             Component x = d.getTableCellRendererComponent(t, v, sel, false, r, c);
             boolean tag = v instanceof String s && s.equals(LISTED);
             d.setForeground(tag ? Ui.TAG : Ui.NAVY);
-            d.setFont(Ui.font(tag ? Font.BOLD : Font.PLAIN, tag ? 12 : 13));
+            if (!Ui.time(v)) d.setFont(Ui.font(tag ? Font.BOLD : Font.PLAIN, tag ? 12 : 13));
             d.setToolTipText(tag ? "The songs in this mix are known. Select it by itself to see them" : null);
             return x;
         };
