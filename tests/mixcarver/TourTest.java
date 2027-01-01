@@ -70,6 +70,11 @@ public final class TourTest {
         if (!was.equals(now)) { check("other buttons do nothing at " + get(l::title) + "\n   " + was + "\n   " + now, false); }
         else locked += l2.size();
     }
+    static boolean twice;
+    static void part(Component c, int id) throws Exception {
+        ui(() -> { Window w = SwingUtilities.getWindowAncestor(c); Point p = SwingUtilities.convertPoint(c, 10, c.getHeight() / 2, w);
+            Toolkit.getDefaultToolkit().getSystemEventQueue().postEvent(new MouseEvent(w, id, System.currentTimeMillis(), id == MouseEvent.MOUSE_PRESSED ? InputEvent.BUTTON1_DOWN_MASK : 0, p.x, p.y, 2, false, MouseEvent.BUTTON1)); });
+    }
     static int locked, last;
     static boolean slips, quick = Boolean.getBoolean("quick");
 
@@ -96,7 +101,13 @@ public final class TourTest {
         boolean title = c != null && at == c.table && h.text().contains("ouble-click") || c != null && at == c.table && h.text().startsWith("Type");
         if (Boolean.getBoolean("trace")) System.out.println("   press " + at.getClass().getSimpleName() + " " + h.spot() + " busy " + a.busy() + " may " + get(() -> state(l)));
         boolean save = at == a.downloadBtn || a.queueBox != null && at == a.queueBox.go;
+        if (quick && at == a.downloadBtn && get(l::title).equals("Save and split")) ui(() -> a.stems.addBox.setSelected(false)); // the stems have to get into the list all the same
         if (save) ui(l.clock::stop); // as if it were done before the tutorial looks again
+        if (at == a.stems.addBox && !twice) { // what people do out of habit
+            twice = true; click(at, null, 1); part(at, MouseEvent.MOUSE_PRESSED); Thread.sleep(300); part(at, MouseEvent.MOUSE_RELEASED); part(at, MouseEvent.MOUSE_CLICKED); Thread.sleep(300);
+            check("a double-click leaves no step behind that isn't done", get(() -> a.stems.addBox.isSelected() || l.hint().at() == a.stems.addBox));
+            return;
+        }
         if (!(at instanceof JComboBox<?>)) click(at, h.spot(), title ? 2 : 1);
         if (save && quick) { Thread.sleep(300); check("done between two looks: " + get(l::title), wait(300, () -> !a.busy())); }
         if (save) { ui(l.clock::start); Thread.sleep(600); }
@@ -142,7 +153,7 @@ public final class TourTest {
                 else same++;
                 if (same == 5 && get(() -> l.app.busy())) look(l, get(l::title) + " working");
                 act(l);
-                if (same > (now == 0 ? 190 : 60) && !get(() -> l.app.busy())) { check("it goes on from " + get(l::title) + ": " + get(() -> l.hint().text()), false); break; }
+                if (same > (now == 0 ? 190 : 60) && !get(() -> l.app.busy())) { check("it goes on from " + get(l::title) + ": " + get(() -> l.hint().text()), false); ui(() -> System.out.println("      pool " + l.app.pool + "\n      files " + l.app.files.items.stream().map(i -> i.file + " read " + i.detailed + " " + i.error).toList() + "\n      log " + l.app.log.getText())); break; }
             }
             check("it gets to the end", get(l::over)); Thread.sleep(300); look(l, "end");
             check(locked + " presses elsewhere did nothing", locked > 20);

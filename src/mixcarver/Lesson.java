@@ -295,7 +295,9 @@ final class Lesson {
             Cutter c = cutter();
             if (c != null && c.player.playing() && ++heard == 20 && title().equals("Hear it repeat") && !skipped) { skipped = true; c.go(c.rows.get(2).start - 2.6); }
             Act a = acts.get(now);
-            if (!busy && (goOn || a.done.getAsBoolean())) {
+            List<Path> made = List.of(stem("Drums"), stem("Other"));
+            if (worked && !busy && ticks == saidAt + 4 && title().equals("Save and split") && drums() == null && made.stream().allMatch(Files::isRegularFile)) app.add(made, false); // whatever became of the tick box
+            if (!busy && !Lock.clicking() && (goOn || a.done.getAsBoolean())) {
                 now++;
                 if (over() || acts.get(now).part != a.part) main.tour.done(a.part);
                 enter(); draw();
@@ -376,11 +378,15 @@ final class Lesson {
         private static Lock it;
         private Lesson on;
         private boolean held; // the mouse button went down on something that may be used
+        private long down;    // since when a button is down, or 0
 
         static void on(Lesson l) {
             if (it == null) { if (l == null) return; it = new Lock(); Toolkit.getDefaultToolkit().getSystemEventQueue().push(it); }
-            it.on = l; it.held = false;
+            it.on = l; it.held = false; it.down = 0;
         }
+
+        /** In the middle of a click, such as the second one of a double-click, which could still untick what the first one ticked. */
+        static boolean clicking() { return it != null && it.down != 0 && System.nanoTime() - it.down < 3_000_000_000L; }
 
         @Override protected void dispatchEvent(AWTEvent e) {
             Lesson l = on;
@@ -392,6 +398,7 @@ final class Lesson {
         }
 
         private boolean mouse(Lesson l, MouseEvent e) {
+            if (e.getID() == MouseEvent.MOUSE_PRESSED) down = System.nanoTime(); else if (e.getID() == MouseEvent.MOUSE_RELEASED) down = 0;
             switch (e.getID()) {
                 case MouseEvent.MOUSE_PRESSED -> { held = l.may(e); if (!held) l.bubble.nudge(); return held; }
                 case MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED, MouseEvent.MOUSE_DRAGGED -> { return held; }
