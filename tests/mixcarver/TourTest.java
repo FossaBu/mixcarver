@@ -146,14 +146,15 @@ public final class TourTest {
         if (a[3].equals("END")) ends(before); else {
             Lesson l = start(Lesson.Part.valueOf(a[3]));
             check("the other window waits", get(() -> !app.frame.isShowing()));
-            int same = 0; last = -1;
-            while (get(() -> !l.over()) && same < 220) {
+            int same = 0, idle = 0; last = -1; // idle: for how many looks it could have gone on, so without the time it was working
+            while (get(() -> !l.over()) && same < 900) {
                 int now = l.now;
-                if (now != last) { last = now; same = 0; String t = get(l::title); System.out.println("      " + t); wait(80, () -> l.hint().at() != null); look(l, t); if (!get(() -> l.app.busy())) elsewhere(l); }
+                if (now != last) { last = now; same = idle = 0; String t = get(l::title); System.out.println("      " + t); wait(80, () -> l.hint().at() != null); look(l, t); if (!get(() -> l.app.busy())) elsewhere(l); }
                 else same++;
                 if (same == 5 && get(() -> l.app.busy())) look(l, get(l::title) + " working");
                 act(l);
-                if (same > (now == 0 ? 190 : 60) && !get(() -> l.app.busy())) { check("it goes on from " + get(l::title) + ": " + get(() -> l.hint().text()), false); ui(() -> System.out.println("      pool " + l.app.pool + "\n      files " + l.app.files.items.stream().map(i -> i.file + " read " + i.detailed + " " + i.error).toList() + "\n      log " + l.app.log.getText())); break; }
+                idle = get(() -> l.app.busy()) ? 0 : idle + 1;
+                if (idle > (now == 0 ? 190 : 60)) { check("it goes on from " + get(l::title) + ": " + get(() -> l.hint().text()), false); ui(() -> System.out.println("      pool " + l.app.pool + "\n      files " + l.app.files.items.stream().map(i -> i.file + " read " + i.detailed + " " + i.error).toList() + "\n      log " + l.app.log.getText())); break; }
             }
             check("it gets to the end", get(l::over)); Thread.sleep(300); look(l, "end");
             check(locked + " presses elsewhere did nothing", locked > 20);
