@@ -29,9 +29,8 @@ t ArtistTest -Dmixcarver.session="$W/s3" mixcarver.ArtistTest "$W/noise.mp3" "$S
 t MeasureTest mixcarver.MeasureTest "$W/measure" || bad=1
 t LibraryTest -Dmixcarver.library="$W/library/lib" mixcarver.LibraryTest "$HOME_/song" "$W/library" || bad=1
 t LoopTest mixcarver.LoopTest "$W/loop" || bad=1
-# these depend on the screen and the sound of the machine, so a failure is shown, but does not stop the build
-for part in CUT END; do t "Tour$part" -Dmixcarver.tour=true -Dmixcarver.session="$W/tour$part" mixcarver.TourTest "$SHOTS/tour$part" dark wide $part || echo "LOOK AT: Tour$part"; done
-t TipsTest -Dmixcarver.session="$W/tips" mixcarver.TipsTest "$SHOTS/tips" dark || echo "LOOK AT: TipsTest"
+for part in CUT END; do t "Tour$part" -Dmixcarver.tour=true -Dmixcarver.session="$W/tour$part" mixcarver.TourTest "$SHOTS/tour$part" dark wide $part || bad=1; done
+t TipsTest -Dmixcarver.session="$W/tips" mixcarver.TipsTest "$SHOTS/tips" dark || bad=1
 wait $q || bad=1; cat "$W/queue.txt"
 wait $p || bad=1; cat "$W/phones.txt"
 exit $bad
