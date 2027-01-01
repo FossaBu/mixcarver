@@ -18,53 +18,52 @@ Mac app that saves playlists, albums and songs you have the right to keep, cuts 
 
 > **Unofficial.** Not made, approved or supported by YouTube, Google or any other site it can read. Only download music you have the right to keep. YouTube's terms, and those of many other sites, generally don't allow downloading, and how you use this app is your responsibility.
 
-## What it does
-**Ticked** songs get saved. **Tracks and stems** is optional: it shows only the songs you click (highlighted), so you can cut a mix into tracks or split songs into stems.
+## Find music, archive it, carve it up into tracks, and split it any way you like
+
+Mixcarver separates finished songs into their parts, known as stems: vocals and instrumental, or drums, bass and more.
+
+- **Don't like the vocals?** Separate them off to make a custom instrumental album.
+- **Want just the beat?** No problem. Separate into 4 stems and select only the drums.
 
 <sub>The pictures on this page show the Windows version. The Mac version has the same layout, with slightly different buttons and lettering.</sub>
 
-![The Mixcarver window in four steps: add music, tick to save, select songs to cut or split them, save](docs/overview.png)
-
-### Search, and hear how a song starts
-Type words instead of a link to search several music sites. Find songs in a long list by name, and hear the first 30 seconds before you save anything.
-
-![Searching for an artist with only the Internet Archive switched on, and finding a song in the list by part of its name, with a play button at the end of each row](docs/search.png)
+![The Mixcarver window: an album from a link, its songs, and the tracks and stems of the selected ones](docs/overview.png)
 
 ### Cut a long mix into tracks
 It uses the timestamps that come with the mix, a `.cue` file, or a track list you paste in. If there is none, play the mix in the app and mark the cuts by ear.
 
-![A long mix cut into six tracks at their start times](docs/cut.png)
+![A long mix cut into six tagged tracks at their start times](docs/cut.png)
 
-![Listen and cut: the mix shown as sound waves. Drag the play line to hear it, zoom in, and press Cut here](docs/listen.png)
+![Listen and cut: the waveform of a whole mix, a zoomed view around the play line, and the tracks with their fades](docs/listen.png)
 
-If the page only lists the songs, without times, each cut you make takes the next name. Comments that people left at a moment show as dots.
+If the page lists the songs without times, each cut you make takes the next name. Timed comments from the page show as dots on the waveform.
 
-![Listen and cut with a tracklist next to the cuts, and comments as dots on the upper picture](docs/tracklist.png)
+![Listen and cut with a tracklist next to the cuts, and timed comments on the waveform](docs/tracklist.png)
 
 ### Split songs into stems
-Get the vocals, drums, bass and the rest as separate files. Each song can have its own settings.
+Get vocals and instrumental, 4 stems (vocals, drums, bass and other), or 6 with guitar and piano. Keep only the parts you want, with separate settings for each song.
 
-![Choosing which parts of a song to keep, with vocals, drums, bass and other each as its own file](docs/stems.png)
+![The stem options, and the waveforms of the vocals, drums, bass and other parts of one song](docs/stems.png)
 
 ### Make loops and sample packs
-Cut loops and single hits out of a song or a stem, exactly on the beat. Put the tempo in the file name, and collect them in one folder with a list of where each sound came from.
+Cut loops and one-shots from any song or stem. Snap cuts to the nearest hit, put the tempo in the file name, and collect everything in a pack that lists where each sound came from.
 
-![Listen and cut with a drum stem cut into loops: snap the line to a hit, repeat a loop, and set how many bars it is](docs/samples.png)
+![Listen and cut with a drum stem cut into two-bar loops at 129 BPM](docs/samples.png)
 
 ### Give each track its own cover
 Use your own picture, search Deezer, or keep the original.
 
-![Clicking a track's cover opens it large, with buttons to change it](docs/covers.png)
+![The cover window open over a cut mix, with the options to choose an image file, search Deezer or use the original](docs/covers.png)
 
-### Save many songs later
-Add songs to the queue with everything you chose, and start them all at once, for example overnight.
+### Queue it all up
+Line up as many songs, mixes and stem splits as you want, each with its own settings, and let them run while you're away. The queue picks up where it left off if the app closes or the power goes.
 
-![The Add to queue button, and the queue window with finished and waiting songs](docs/queue.png)
+![The queue window open over the app, with finished and waiting songs](docs/queue.png)
 
 ### Easy troubleshooting
 If a link won't load, select it to see the reason and what to try next.
 
-![A link that failed, with the reason and what to do next](docs/links.png)
+![A link that failed to load, with the reason and a suggested fix](docs/links.png)
 
 <sub>Music and covers shown: songs from *Ashes* and *The Shade From Our Trees* by [Josh Woodward](https://www.joshwoodward.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). For these pictures, six of the songs were joined into one mix and "Let It In" and "Shade" were split into stems. The comments shown are made up. Josh Woodward isn't connected with this app.</sub>
 
@@ -158,7 +157,7 @@ To see where a song comes from, right-click it and choose **Open source page**. 
 Type in **Find in this list**, above the songs, or press Cmd+F. Only the songs with all your words in them are shown, and tracks inside a mix count too. Nothing is searched online. **Tick** *All* then ticks just what is shown. Ticked songs that are hidden are still saved, and the app says how many there are. Press Esc to see the whole list again.
 
 ### Saving many songs later
-**Add to queue** keeps the ticked songs with everything you chose: cuts, names, covers, fades, stems, format and folder. It then clears the ticks, so you can go on with the next songs. Press **Queue** and **Start queue** when you're ready, for example before going to bed.
+**Add to queue** keeps the ticked songs with everything you chose: cuts, names, covers, fades, stems, format and folder. It then clears the ticks, so you can go on with the next songs. Press **Queue** and **Start queue** when you're ready.
 - Changing a song in the list afterwards doesn't change it in the queue. If you add a song that already waits, the app asks whether to replace it or keep both.
 - The queue is kept when the app closes, crashes or the power goes. It goes on with the first song that isn't finished.
 - You can add songs while it runs, and stop it after the song it is working on.
