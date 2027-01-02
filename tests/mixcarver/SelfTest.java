@@ -121,6 +121,9 @@ public final class SelfTest {
 
 
         eq("tidy", Timestamps.tidyTitle("A - B (Official Music Video) [HD]"), "A - B");
+        eq("a dash in brackets", String.valueOf((Object) Timestamps.splitArtist("Protect Ya Neck (Explicit Version - Official Video)")), "null");
+        eq("a dash after brackets", String.join("|", Timestamps.splitArtist("Ann (UK - Live) - Song [A - B]")), "Ann (UK - Live)|Song [A - B]");
+        eq("a bracket left open", String.join("|", Timestamps.splitArtist("Ann (UK - Song")), "Ann (UK|Song");
         eq("tidy keeps", Timestamps.tidyTitle("A - B (Live) (Remix)"), "A - B (Live) (Remix)");
         eq("song in list", YouTube.source("https://music.youtube.com/watch?v=EXAMPLE_id0&list=PLabc").wantedId, "EXAMPLE_id0");
         eq("list url", YouTube.source("music.youtube.com/playlist?list=PLabc&si=x").url, "https://www.youtube.com/playlist?list=PLabc");

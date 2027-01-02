@@ -20,9 +20,8 @@ final class Session {
 
     /** Null if another Mixcarver window already keeps its work there, or it can't be written. Tests keep nothing unless they name a folder. */
     static Session open() {
-        String test = System.getProperty("mixcarver.session");
-        if (test == null && System.getProperty("mixcarver.settings") != null) return null;
-        Session s = new Session(test != null ? Paths.get(test) : Tools.HOME.resolve("session"));
+        if (place() == null) return null;
+        Session s = new Session(place());
         try {
             Files.createDirectories(s.dir);
             s.lock = FileChannel.open(s.dir.resolve("lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
@@ -31,6 +30,11 @@ final class Session {
             try (var st = Files.newDirectoryStream(s.songs(), "part*")) { for (Path p : st) Exporter.deleteTree(p); } // downloads that were cut short
             return s;
         } catch (IOException | OverlappingFileLockException e) { return null; }
+    }
+
+    static Path place() {
+        String test = System.getProperty("mixcarver.session");
+        return test != null ? Paths.get(test) : System.getProperty("mixcarver.settings") != null ? null : Tools.HOME.resolve("session");
     }
 
     /** Songs downloaded for Listen and cut. */
@@ -92,6 +96,7 @@ final class Session {
             m.put("preview", i.preview); m.put("previewOk", i.previewOk); m.put("locked", i.locked); m.put("duration", i.duration); m.put("index", i.index);
             m.put("detailed", i.detailed);
             if (!i.license.isBlank()) m.put("license", i.license);
+            if (!i.notes.isBlank()) m.put("notes", i.notes);
         }
         m.put("checked", i.checked);
         if (i.file == null || i.detailed) {
@@ -115,7 +120,7 @@ final class Session {
         if (fadeOut > 0) m.put("fadeOut", fadeOut);
         if (own != null) { m.put("shared", true); if (own[0] > 0) m.put("ownIn", own[0]); if (own[1] > 0) m.put("ownOut", own[1]); }
         if (bars > 0) m.put("bars", bars);
-        if (from != null) { if (!from.on) m.put("off", true); look(m, from.cover, from.stems, pics); }
+        if (from != null) { if (!from.label.isEmpty()) m.put("label", from.label); if (!from.on) m.put("off", true); look(m, from.cover, from.stems, pics); }
         return m;
     }
 
@@ -169,6 +174,7 @@ final class Session {
         i.duration = num(m, "duration"); i.index = (int) num(m, "index");
         apply(i, m);
         i.detailed = Json.bool(m, "detailed");
+        i.notes = or(Json.str(m, "notes"), "");
         return i;
     }
 
@@ -198,7 +204,7 @@ final class Session {
         List<Mark> out = new ArrayList<>();
         for (Map<String, Object> m : maps(o)) {
             Mark k = new Mark(num(m, "start"), or(Json.str(m, "artist"), ""), or(Json.str(m, "title"), ""));
-            k.on = !Json.bool(m, "off");
+            k.on = !Json.bool(m, "off"); k.label = or(Json.str(m, "label"), "");
             k.fadeIn = num(m, "fadeIn"); k.fadeOut = num(m, "fadeOut"); k.bars = (int) num(m, "bars");
             if (Json.bool(m, "shared")) k.own = new double[]{num(m, "ownIn"), num(m, "ownOut")};
             look(m, k.cover, k.stems);

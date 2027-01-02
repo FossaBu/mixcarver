@@ -32,6 +32,11 @@ final class Taste {
         try {
             Path out = dir().resolve(work.getFileName() + ".mka");
             out.toFile().deleteOnExit();
+            if (it.site().station()) {
+                if (!trim(Plugins.start(it, work, SECONDS, cancel), out, cancel)) throw new IOException("The start of this episode couldn't be played.");
+                it.start = out;
+                return out;
+            }
             Path json = YouTube.known(it);
             if (json != null) try { fetch(it, new String(Files.readAllBytes(json), StandardCharsets.UTF_8), json, work, out, cancel); } catch (IOException e) { json = null; } // what was read earlier no longer works, so ask again
             // YouTube sometimes refuses a perfectly good link; asking again gets a fresh one

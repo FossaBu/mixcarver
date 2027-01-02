@@ -26,11 +26,22 @@ public final class TracklistTest {
         Item i = mix(3600);
         Tracklist.mixcloud(i, List.of(part("artistName", "A", "songName", "One", "startSeconds", 0.0), part("chapter", "UNKNOWN", "startSeconds", 600.0), part("artistName", "B", "songName", "Two", "startSeconds", 1200.0), part("artistName", "C", "songName", "Late", "startSeconds", 9000.0)));
         ok("times: " + i.marks().stream().map(Mark::display).toList(), i.use.equals("Mixcloud") && i.marks().size() == 3 && i.marks().get(1).title.equals("Unknown") && i.marks().get(2).start == 1200);
-        ok("only offered, not cut", !i.cut()); i.cutChoice = true; ok("cut when asked", i.cut());
+        ok("cut at once", i.cut() && Tracklist.rough(i.use)); i.cutChoice = false; ok("or not, when asked", !i.cut()); i.cutChoice = null;
         ok("shown with times: " + Tracklist.text(i).replace("\n", " | "), Tracklist.text(i).contains("Late"));
         i = mix(3600);
         Tracklist.mixcloud(i, List.of(part("artistName", "A", "songName", "One", "startSeconds", null), part("artistName", "B", "songName", "Two", "startSeconds", null), part("artistName", "C", "songName", "Three", "startSeconds", null)));
         ok("without times: " + i.tracklist, i.use == null && i.tracklist.equals(List.of("A - One", "B - Two", "C - Three")));
+        String li = "<li class=\"x\" data-time=\"%s\"%s><button data-detail-seek=\"1\">0:00<span>Play</span></button>%s<span></span></li>", song = "<span class=\"y\" title=\"t\"><span>%s</span> \u2013 %s</span>", gap = "<span>Unknown</span>";
+        String rows = "<li><span>1</span>" + song.formatted("A &amp; B", "One (It&#039;s)") + "</li>" + li.formatted(300, "", song.formatted("C", "Two")) + li.formatted(400, " data-gap", gap) + li.formatted(520, "", song.formatted("D", "Three - Live")) + li.formatted(700, " data-gap", gap) + li.formatted(1500, "", song.formatted("E", "Four"));
+        i = mix(3600); i.page = "https://hearthis.at/a/b/"; Tracklist.mixcloud(i, Tracklist.hearthis("<ol id=\"q\" data-detail-tracklist>" + rows + "</ol><li data-time=\"9\">no</li>"));
+        ok("HearThis.at: " + Tracklist.text(i).replace("\n", " | "), i.marks().stream().map(m -> (int) m.start + " " + m.artist + " - " + m.title).toList().equals(List.of("0 A & B - One (It's)", "300 C - Two", "520 D - Three - Live", "700 " + i.by() + " - Unknown", "1500 E - Four")) && i.cut());
+        i = mix(3600); Tracklist.mixcloud(i, Tracklist.hearthis("<ol data-detail-tracklist>" + li.formatted(0, " data-gap", gap) + li.formatted(2400, "", song.formatted("C", "Two")) + "</ol>"));
+        ok("mostly unknown: offered, not cut", i.marks().size() == 2 && !i.cut()); ok("no list on the page", Tracklist.hearthis("<p>nothing</p>").isEmpty());
+        i = mix(3600); Tracklist.mixcloud(i, List.of(part("artistName", "A", "songName", "One", "startSeconds", null), part("artistName", "B", "songName", "Two", "startSeconds", null), part("artistName", "C", "songName", "Three", "startSeconds", null)));
+        i.detailed = true; ok("spread evenly", Tracklist.spread(i) && i.marks().stream().map(m -> (int) m.start + " " + m.display()).toList().equals(List.of("0 A - One", "1200 B - Two", "2400 C - Three")) && i.cut() && Tracklist.even(i.use) && !Tracklist.spread(i) && Tracklist.tag(i).equals("Tracklist: 3 songs") && Tracklist.text(i).equals("1. A - One\n2. B - Two\n3. C - Three"));
+        i.lists.clear(); i.use = null; i.cutChoice = false; ok("not when it was switched off", !Tracklist.spread(i)); i.cutChoice = null; i.duration = 620; i.tracklist = new ArrayList<>(java.util.Collections.nCopies(40, "X - Y")); ok("not if they are too close", !Tracklist.spread(i)); i.tracklist = List.of("A - One", "B - Two", "C - Three");
+        Item some = mix(3600); Tracklist.mixcloud(some, List.of(part("artistName", "A", "songName", "One", "startSeconds", 0.0), part("artistName", "B", "songName", "Two", "startSeconds", 600.0), part("artistName", "C", "songName", "Three", "startSeconds", null), part("artistName", "D", "songName", "Four", "startSeconds", 1000.0), part("artistName", "E", "songName", "Five", "startSeconds", null)));
+        ok("some without: " + some.lists.keySet(), some.use.equals("Mixcloud") && some.marks().size() == 3 && some.lists.get("Mixcloud (rest evenly spaced)").stream().map(m -> (int) m.start).toList().equals(List.of(0, 600, 800, 1000, 2300)));
         Item none = mix(3600);
         Tracklist.mixcloud(none, List.of(part("chapter", "UNKNOWN", "startSeconds", 0.0), part("chapter", "UNKNOWN", "startSeconds", 60.0))); Tracklist.mixcloud(none, null);
         ok("nothing known, nothing offered", none.lists.isEmpty() && none.tracklist.isEmpty());
@@ -56,7 +67,7 @@ public final class TracklistTest {
         if (a.length > 0) {
             var pool = java.util.concurrent.Executors.newFixedThreadPool(4);
             List<java.util.concurrent.Future<Item>> f = new ArrayList<>();
-            String[] links = {"https://www.mixcloud.com/CrackMagazine/freedom-in-jazz-mixed-by-leroy-burgess/", "https://www.mixcloud.com/jazzspastiks/atcq-a-jazz-spastiks-mix/"};
+            String[] links = {"https://www.mixcloud.com/CrackMagazine/freedom-in-jazz-mixed-by-leroy-burgess/", "https://www.mixcloud.com/jazzspastiks/atcq-a-jazz-spastiks-mix/", "https://hearthis.at/djmnmlstc/oldschooldnb/", "https://hearthis.at/soulsideradio/2019-podcast-soulside-radio-dj-stady-exclusive-guest-session/", "https://hearthis.at/edmliveset/angerfist-live-defqon1-weekend-festival-2017-netherlands-full-set/"};
             for (String l : links) f.add(pool.submit(() -> { Source x = YouTube.source(l); YouTube.load(x); Item it = x.items.get(0); YouTube.ensureDetails(it, () -> false); return it; }));
             for (String w : new String[]{"mixcloud:essential mix", "soundcloud:mix tracklist", "youtube:deep house mix tracklist"}) {
                 Source x = YouTube.source(w.substring(w.indexOf(':') + 1), false, List.of(Search.In.valueOf(w.substring(0, w.indexOf(':')).toUpperCase(Locale.ROOT)))); YouTube.load(x);

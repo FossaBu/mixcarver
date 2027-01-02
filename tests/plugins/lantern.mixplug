@@ -1,0 +1,9 @@
+/* mixplug
+{ "id": "lantern", "name": "Lantern Radio", "version": "2.1", "about": "An invented station whose sound comes in pieces.", "sites": ["lantern.example"] }
+*/
+function shows() { return [{ name: "Night Drift", link: "https://lantern.example/night", about: "Ambient" }, { name: "Über Dub", link: "https://lantern.example/uber" }]; }
+function list(link) { return { title: "Night Drift", episodes: [{ link: link + "/1", title: "Night Drift 1", duration: 20 }, { link: link + "/2", title: "Night Drift 2" }] }; }
+async function episode(link) {
+  return { title: "Night Drift 1", artist: "DJ Lamp", audio: "https://lantern.example/live/list.m3u8", duration: 20,
+    setlist: [{ at: 0, artist: "A", title: "One" }, { at: 7.5, artist: "B", title: "Two" }, { artist: "C", title: "Three" }] };
+}

@@ -1,6 +1,6 @@
 ; Inno Setup script for Mixcarver. Built by build-installer.bat.
 #define AppName "Mixcarver"
-#define AppVersion "2.7.1"
+#define AppVersion "2.8.0"
 #define AppExeName "Mixcarver"
 #define Dist "..\dist"
 
@@ -22,6 +22,7 @@ LicenseFile=agreement.txt
 SetupIconFile=..\build\icons\Mixcarver.ico
 UninstallDisplayIcon={app}\Mixcarver.ico
 UninstallDisplayName={#AppName}
+ChangesAssociations=yes
 WizardStyle=modern
 WizardImageFile=..\build\icons\wizard-large.bmp
 WizardSmallImageFile=..\build\icons\wizard-small.bmp
@@ -63,6 +64,11 @@ Filename: "{win}\explorer.exe"; Parameters: """{group}\{#AppName}.lnk"""; \
 [Registry]
 ; Remove the app's saved settings (Java Preferences) on uninstall.
 Root: HKCU; Subkey: "Software\JavaSoft\Prefs\mixcarver"; Flags: uninsdeletekey dontcreatekey
+; Plugins open with a double-click. The app shows what one may do and asks before it is added.
+Root: HKA; Subkey: "Software\Classes\.mixplug"; ValueType: string; ValueData: "Mixcarver.Plugin"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Mixcarver.Plugin"; ValueType: string; ValueData: "Mixcarver plugin"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Mixcarver.Plugin\DefaultIcon"; ValueType: string; ValueData: "{app}\Mixcarver.ico"
+Root: HKA; Subkey: "Software\Classes\Mixcarver.Plugin\shell\open\command"; ValueType: string; ValueData: """{app}\runtime\bin\javaw.exe"" -jar ""{app}\Mixcarver.jar"" ""%1"""
 
 [Code]
 const

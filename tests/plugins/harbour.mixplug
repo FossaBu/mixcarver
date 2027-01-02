@@ -1,0 +1,38 @@
+/* mixplug
+{
+  "id": "harbour", "name": "Harbour FM", "version": "1.0", "app": 1, "by": "Mixcarver",
+  "about": "An invented station, for testing. Its setlists only say the minute.",
+  "sites": ["harbour.example", "sound.harbour-cdn.example"],
+  "opens": ["harbour.example/shows"]
+}
+*/
+const SITE = "https://harbour.example";
+
+async function shows() {
+  const page = await get(SITE + "/shows");
+  const list = [...page.text.matchAll(/<a href="(\/shows\/[a-z-]+)">(.*?)<\/a>\s*<i>(.*?)<\/i>/g)].map(m => ({ link: SITE + m[1], name: plain(m[2]), about: plain(m[3]) }));
+  soon(list.slice(0, 1));
+  await wait(50);
+  return list;
+}
+
+async function list(link) {
+  const [, show, date] = link.match(/shows\/([a-z-]+)\/?(?:\?date=([\d-]+))?/);
+  const now = await today("Australia/Perth"), title = plain((await get(SITE + "/shows/" + show)).text.match(/<h1>(.*?)<\/h1>/)[1]);
+  const days = [1, 8, 15, 22].map(n => day(now, -n));
+  const there = await Promise.all(days.map(d => get("https://sound.harbour-cdn.example/" + show + "/" + d + ".mp3", { method: "HEAD", any: true })));
+  return {
+    title, show: true, wanted: date && SITE + "/shows/" + show + "?date=" + date,
+    episodes: days.filter((d, i) => there[i].status === 200).map(d => ({ link: SITE + "/shows/" + show + "?date=" + d, title: title + " " + d, show: title, date: d })),
+  };
+}
+
+async function episode(link) {
+  const [, show, date] = link.match(/shows\/([a-z-]+)\?date=([\d-]+)/);
+  const e = (await get(SITE + "/ajax", { form: { action: "episode", show, date }, headers: { "X-Requested-With": "XMLHttpRequest" } })).json();
+  return {
+    title: e.title + " " + date, show: e.show, date, duration: e.seconds, notes: plain(e.notes), picture: SITE + "/picture.jpg", times: "minute",
+    audio: "https://sound.harbour-cdn.example/" + show + "/" + date + ".mp3?key=" + e.key,
+    setlist: e.songs.map(s => ({ at: s.at, artist: s.artist, title: s.title, label: s.label })),
+  };
+}

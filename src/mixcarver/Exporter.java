@@ -127,6 +127,7 @@ final class Exporter {
             YouTube.ensureDetails(it, cancel);
         } else if (!Files.isRegularFile(it.file)) throw new IOException("The file is no longer there.");
         Map<String, String> tags = !link ? it.tags : it.license.isBlank() ? Map.of("comment", it.link()) : Map.of("comment", it.link(), "license", it.license);
+        if (!it.notes.isBlank()) { tags = new LinkedHashMap<>(tags); tags.put("comment", it.link() + "\n" + it.notes); }
         String type = o.format.ext(it.file), ext = "." + type;
         boolean cut = o.split && it.cut();
         it.moveStems(cut);
@@ -150,6 +151,8 @@ final class Exporter {
                     about.keySet().retainAll(Set.of("genre", "license", "copyright"));
                     about.put("comment", Credit.of(tags, it.artist, it.title, s.start(), s.end() != null ? s.end() : it.duration).comment());
                 }
+                else if (!it.notes.isBlank()) about.put("comment", it.link()); // the notes are about the whole show
+                if (s.mark() != null && !s.mark().label.isBlank()) about.put("publisher", s.mark().label);
                 if (s.mark() != null && s.mark().bars > 0) about.put(type.equals("mp3") ? "TBPM" : "BPM", tempo(s, it.duration));
                 jobs.add(new Job(pack ? free(dir, sorted(o, dir, it, tags, s.mark().bars > 0 ? "Loops" : "One-shots"), name, ext, origin(it, tags, s.start(), s.end()), used) : unique(td.resolve(name + ext), used), s.start(), s.end(),
                         meta(s.title(), s.artist(), pack ? o.pack : mix, pack ? "" : it.by(), it.year, pack ? "" : s.number() + "/" + last, about, true, List.of(), 0), false, s.mark()));
@@ -179,7 +182,9 @@ final class Exporter {
                 Path audio = !link ? it.file : it.heard(o.format == Format.SAME) ? it.audio : YouTube.download(it, tmp, o.format == Format.SAME, status, cancel);
                 status.accept(cut ? "Cutting into tracks…" : "Writing file…", -1.0);
                 Map<Job, Path> covers = Set.of("ogg", "opus", "wav").contains(type) ? Map.of() : covers(it, todo, o, tmp, status, cancel);
-                write(todo, audio, covers, o.format, type, it.onlyLook, tmp, status, cancel);
+                // A station's MP3 is cut as it is: making an MP3 from an MP3 would only lose quality
+                boolean keep = link && it.site().station() && type.equals("mp3") && Media.ext(audio).equals("mp3");
+                write(todo, audio, covers, keep ? Format.SAME : o.format, type, it.onlyLook, tmp, status, cancel);
                 o.written += todo.size();
                 Library.saved(link ? it.link() : Credit.link(it.tags.get("comment")),
                         todo.stream().map(j -> new Object[]{j.out, j.mark != null ? j.mark.title : cut && !j.full ? "Intro" : it.title, j.mark != null && !j.mark.artist.isBlank() ? j.mark.artist : it.artist, cut && !j.full ? j.start : null, cut && !j.full ? j.end : null}).toList());

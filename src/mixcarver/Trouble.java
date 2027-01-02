@@ -6,6 +6,7 @@ import java.util.regex.Pattern;
 /** A link that can't be loaded: what it is, why it didn't work, and what the user can do about it. */
 final class Trouble extends IOException {
     final String title, why, fix;
+    Model.Item song; // if it is one that other sites may have
     boolean stop; // the site wants us to slow down, so don't go on with the rest of the list
 
     private Trouble(String title, String why, String fix) { super(why); this.title = title; this.why = why; this.fix = fix; }
@@ -13,6 +14,7 @@ final class Trouble extends IOException {
     private static final String OWN = "Save its songs to a playlist of your own, set that playlist's privacy to Unlisted, and paste its link here. A song picked from the list can also be added by its own link.";
     private static final String OTHER = "Look for another upload of the same song.";
     private static final String SEARCH = "To look for it on YouTube, type the artist and title into the link box and press Enter.";
+    private static final String FIND = "Press Find full song to look for it on another site.";
 
     static final String SLOW = "The engine didn't answer in time.";
 
@@ -34,10 +36,10 @@ final class Trouble extends IOException {
         return new Trouble("Locked by " + s.name(), s.name() + " locks its music with copy protection (DRM). This app doesn't unlock it.", SEARCH + " If you want to keep a copy, many artists sell theirs on Bandcamp.");
     }
     static Trouble lockedSong(Site s) {
-        return new Trouble("Locked song", s.name() + " offers no version of this song that can be saved. It is probably copy-protected or for subscribers only.", SEARCH);
+        return new Trouble("Locked song", s.name() + " offers no version of this song that can be saved. It is probably copy-protected or for subscribers only.", FIND);
     }
     static Trouble preview(Site s) {
-        return new Trouble("Preview only", s.name() + " only gives out a short preview of this song. The whole song needs a subscription or a purchase.", "To save the preview anyway, tick the song and download again. " + SEARCH);
+        return new Trouble("Preview only", s.name() + " only gives out a short preview of this song. The whole song needs a subscription or a purchase.", "To save the preview anyway, tick the song and download again. " + FIND);
     }
     static Trouble live(Site s) {
         return new Trouble("Live stream", "This is a live stream, so it has no end and can't be saved as a song.", "If it's a show, try again after it has finished. For a radio station, look for a page with its past shows.");
@@ -46,6 +48,30 @@ final class Trouble extends IOException {
     static Trouble artistPage(Site s) {
         return new Trouble("Artist page", "This page lists albums or playlists, not songs.", "Open the album or playlist you want on " + s.name() + ", and paste its link here.");
     }
+
+    // ------------------------------------------------------------------ plugins
+
+    /** A link of a station whose plugin was removed or is switched off. */
+    static Trouble noPlugin(String name, boolean off) {
+        return new Trouble(off ? "Plugin is off" : "Plugin missing", "Links of " + name + " are read by a plugin, which " + (off ? "is switched off." : "isn't installed any more."),
+                off ? "Switch it on under Plugins at the top right, then press Try again." : "Add it again under Plugins at the top right, then press Try again.");
+    }
+
+    /** What went wrong while a plugin was at work. It never concerns the other ones. */
+    static Trouble station(String name, IOException e) {
+        if (e instanceof Trouble t) return t;
+        String m = e.getMessage() == null ? "No reason was given." : e.getMessage();
+        if (e instanceof Plugin.Busy || e instanceof Plugin.Refused r && r.code == 403) {
+            Trouble t = new Trouble(name + " is refusing", name + " is refusing requests from this connection for now.", "Wait a while, then press Try again.");
+            t.stop = true;
+            return t;
+        }
+        if (m.equals(SLOW)) return new Trouble("No answer", "The plugin for " + name + " didn't finish in time.", "Press Try again. If it keeps happening, the plugin may need an update.");
+        if (has(m, "Cannot run program|CreateProcess error|is not installed")) return new Trouble("Engine blocked", "The engine that runs plugins couldn't be started. " + m, "Press Update engine at the top right, then Try again.");
+        if (has(m, "can't be reached|didn't answer in time|stopped sending|connection was lost|Connection (reset|closed)|HTTP/1.1 header parser")) return new Trouble("No connection", m, "Check your internet connection, then press Try again. The station's site may also be down for a while.");
+        return new Trouble("Can't read " + name, m, "Press Try again. If it keeps happening, the station may have changed its site, and the plugin needs an update.");
+    }
+    static Trouble stationEmpty(String name, String why) { return new Trouble("Nothing there", why, "Look for another date or show of " + name + "."); }
 
     /** For YouTube. list is null for a single song. */
     static Trouble of(String list, String message) { return of(Site.YOUTUBE, list, message); }

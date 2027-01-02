@@ -29,7 +29,9 @@ final class Credit {
     static String link(String comment) {
         if (comment == null) return null;
         Matcher m = OURS.matcher(comment.trim());
-        return m.matches() ? m.group(4) : comment.trim().matches("https?://\\S+") ? comment.trim() : null;
+        if (m.matches()) return m.group(4);
+        m = Pattern.compile("(https?://\\S+)(?:\\R[\\s\\S]*)?").matcher(comment.trim()); // show notes can follow it
+        return m.matches() ? m.group(1) : null;
     }
 
     private static String rights(Map<String, String> tags) {

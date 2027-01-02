@@ -51,6 +51,11 @@ Line up as many songs, mixes and stem splits as you want, each with its own sett
 
 ![The queue window open over the app, with finished and waiting songs](docs/queue.png)
 
+### Add radio stations
+A plugin is a single file that adds one more site, such as a station with past shows. All your stations share one list, and their shows can be cut at the station's own setlist. No plugins come with the app, but [making one](PLUGINS.md) takes a little JavaScript.
+
+![The Stations window with the shows of two made-up stations, and an episode cut at its setlist](docs/stations.png)
+
 ### Easy troubleshooting
 If a link won't load, select it to see the reason and what to try next.
 
@@ -135,7 +140,18 @@ Type words instead of a link. Under the box, choose what to find and where:
 - **Playlists** searches YouTube's playlists and the recordings of the Internet Archive, such as concerts and albums. Double-click one to open it.
 - The button next to it switches each site on or off, down to a single one. It always lists all five, and greys out those that can't find what you chose. One site gives up to 20 results at a time, and several give up to 10 each. **Show more** adds the next ones to the end of the list, and what you ticked stays ticked. Press it as often as you like, until the sites have no more. If a site doesn't answer, the app says so and shows the others.
 
-SoundCloud only gives out 30 seconds of some songs, which are marked *Preview only*. Some others are copy-protected, which shows when you select them. Your words are sent to the sites that are switched on, and to no others. Bandcamp and Audius can't be searched here, but their links work.
+SoundCloud only gives out 30 seconds of some songs, which are marked *Preview only*. Some others are copy-protected, which shows when you select them. **Find full song**, next to the song's details, then searches YouTube for the same artist and title. Your words are sent to the sites that are switched on, and to no others. Bandcamp and Audius can't be searched here, but their links work.
+
+### Adding radio stations and other sites
+
+A plugin teaches Mixcarver to read one more site, such as a radio station with past shows. It is a single `.mixplug` file: double-click it, drop it on the window, or press **Plugins** at the top right. Mixcarver lists the sites it wants to reach and asks before adding it. A plugin can't reach any other site, see your files or run programs.
+
+- **Stations**, under the link box, lists the shows of all your stations together, with a box to find one. Opening a show puts its past episodes on the list, and from there they work like any other mix.
+- If the station publishes a setlist, its tracks are there to cut at. Some stations only note the minute a song started, so check those cuts in **Listen and cut**. The app points them out.
+- Record labels go into the tags of the tracks, and show notes into the comment of the whole file. A station's MP3 is cut without converting it.
+- You can install as many as you like, and switch each one on or off. If one station is slow or down, the others carry on.
+
+No plugins come with the app. [PLUGINS.md](PLUGINS.md) explains how to make one.
 
 ### Hearing how a song starts
 Click the play sign at the end of a song's row to hear its first 30 seconds, and click it again to stop. For a song behind a link, the app first downloads just that part in low quality, usually less than 1 MB. That takes about 5 to 15 seconds, or less if the song's details have already loaded. These pieces are deleted when you close the app, and they are never used for saving.
@@ -174,9 +190,9 @@ When you close the app, it asks whether to keep your work for next time or clear
   - Tick *Fade in* or *Fade out* and set how long the selected tracks take to fade, from 1 ms to 60 s. You can type it too, such as `5 ms` or `2 s`. While **Same for every track** is ticked, all tracks share the same fades, also the ones you cut later. Untick it to give every track its own fades back. You hear the fades when you play the mix, and the picture shows them. **Play fade out** plays only that part of a track. With *Same as the file* or *M4A*, tracks with a fade are encoded once more at high quality, because sound that changes can't be copied as it is. The others are still copied without loss.
   - *Speed* plays from half to four times as fast at the same pitch. It doesn't change what is saved.
   - Nothing is streamed: a song from a link is downloaded in full first, and saving uses that same download. It is kept, so it isn't downloaded again the next time, until you choose **Clear** when closing the app. While this window is open, it also uses about 170 MB of disk space for each hour of sound.
-- For Mixcloud, the app also reads the track times on the mix's page. They can be a few seconds off, or miss songs, so nothing is cut by them until you tick *Cut into tracks* or check them in *Listen and cut*. The box is marked in yellow for these mixes, with the reason under it. Parts without a known song are called *Unknown*.
+- For Mixcloud and HearThis.at, the app also reads the track times on the mix's page. They can be a few seconds off, or miss songs, so check the cuts in *Listen and cut*. A note under the track options says so for these mixes. Parts without a known song are called *Unknown*, and a mix that is mostly unknown isn't cut until you tick *Cut into tracks*.
 - A coloured tag next to *Listen and cut* shows when a mix has track times or a tracklist. Click it to see the songs. In the song list, *Tracklist* or *Track times* says the same.
-- Some pages list the songs without times. In *Listen and cut* that list is next to your cuts, and each new cut is named after the next song. Double-click a song there to give its name to the selected track.
+- Some pages list the songs without times. When you open such a mix, its cuts are spaced evenly, as a place to start: move them in *Listen and cut*. Or untick *Cut into tracks* and place them while listening; each new cut is then named after the next song on the list. The app asks before it saves a mix at guessed cuts. If only some songs have a time, the others can be added this way under *using*. Double-click a song there to give its name to the selected track.
 - Comments that people left at a moment of the song, on SoundCloud and YouTube, show as purple dots on the upper picture in *Listen and cut*. Point at one to read it, or untick *comments* to hide them. They are only a help and never become cuts. Names aren't shown or kept.
 - *More > Load a .cue or text file* reads a cue sheet from your PC.
 - **Set artist…**, under the tracks and in *Listen and cut*, gives many tracks the same artist: all of them, only the selected ones, or only those by one artist. Hold Ctrl or Shift to select several. You can also right-click a track.
@@ -308,7 +324,7 @@ Sponsor messages spoken in a mix are part of the audio. Untick them, or cut arou
 ## Build
 - `build.bat` compiles with the Android Studio JDK (or `%JAVA_HOME%`) into `dist\`.
 - `build-installer.bat` also makes `release\Mixcarver-Setup-<version>.exe` with Inno Setup 6.
-- `test.bat` runs the offline checks. If `ffmpeg` is installed in the app, it also cuts files in every format and listens to the result. `Live`, `LinksTest`, `LinkWindowTest`, `CutterTest`, `ArtistTest`, `DoubtTest`, `TourTest`, `LoopTest`, `SheetTest`, `OneTrack`, `SessionTest`, `SitesTest`, `SearchTest`, `FindTest`, `TasteTest`, `PageTest`, `TracklistTest`, `SiftTest`, `CommentsTest`, `CreditTest`, `PackTest`, `QueueTest`, `LibraryTest`, `StemsLive`, `StemInstall` and `WindowTest` in `tests\` do real downloads or installs.
+- `test.bat` runs the offline checks. If `ffmpeg` is installed in the app, it also cuts files in every format and listens to the result. `Live`, `LinksTest`, `LinkWindowTest`, `CutterTest`, `ArtistTest`, `DoubtTest`, `TourTest`, `LoopTest`, `SheetTest`, `OneTrack`, `SessionTest`, `SitesTest`, `SearchTest`, `FindTest`, `TasteTest`, `PageTest`, `TracklistTest`, `SiftTest`, `CommentsTest`, `CreditTest`, `FullTest`, `PackTest`, `QueueTest`, `LibraryTest`, `StemsLive`, `StemInstall` and `WindowTest` in `tests\` do real downloads or installs. `PluginTest` and `PluginWindow` try plugins on made-up stations, and `HandoverTest` opens files while the app is already running.
 
 ## How it relates to yt-dlp
 Mixcarver is a window around [yt-dlp](https://github.com/yt-dlp/yt-dlp), a widely used open-source project that does all the reading and fetching of online audio. The app adds the song list, tag editing, cutting and stem splitting. It is not affiliated with yt-dlp, and yt-dlp is not included here: the app fetches the official release when you ask it to.

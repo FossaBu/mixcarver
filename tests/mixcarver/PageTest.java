@@ -49,7 +49,7 @@ public final class PageTest {
                 LinksTest.ui(() -> MenuSelectionManager.defaultManager().clearSelectedPath());
             }
         }
-        JPopupMenu file = app.pictures.menu(new Pictures.Song(new Item(java.nio.file.Path.of("song.mp3")), null), app.frame, null);
+        JPopupMenu file = app.pictures.menu(new Pictures.Song(new Item(java.nio.file.Path.of("song.mp3")), null), app.frame, null, null);
         check("a file has no page", ((JMenuItem) file.getComponent(0)).getText().equals("View larger"));
         opened.clear();
         app.web("file:///C:/Windows/notepad.exe"); app.web("mailto:a@b.c");

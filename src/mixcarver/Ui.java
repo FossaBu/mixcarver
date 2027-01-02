@@ -252,16 +252,7 @@ abstract class Ui {
         g.dispose();
     }
 
-    /** A tick box that can be marked as one to think about first. */
-    static final class DoubtBox extends JCheckBox {
-        private boolean doubt;
-        DoubtBox(String s) { super(s); setOpaque(false); setFont(font(Font.PLAIN, 13)); setForeground(NAVY); setBorder(new EmptyBorder(4, 5, 4, 7)); }
-        void doubt(boolean on) { if (doubt != on) { doubt = on; repaint(); } }
-        boolean doubted() { return doubt; }
-        @Override protected void paintComponent(Graphics g) { if (doubt) doubtful(this, g); super.paintComponent(g); }
-    }
-
-    /** The reason, in the same colours. */
+    /** What to know about times that may be wrong, in yellow. */
     static final class DoubtNote extends JLabel {
         DoubtNote() { setFont(font(Font.PLAIN, 12)); setForeground(NAVY); setBorder(new EmptyBorder(5, 10, 6, 10)); setMinimumSize(new Dimension(10, 27)); setVisible(false); }
         @Override protected void paintComponent(Graphics g) { doubtful(this, g); super.paintComponent(g); }
