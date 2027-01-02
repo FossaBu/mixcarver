@@ -19,8 +19,9 @@ t MacTest mixcarver.MacTest "$SHOTS" || bad=1
 t QueueTest -Dmixcarver.minute=200 mixcarver.QueueTest "$W/queue" > "$W/queue.txt" 2>&1 & q=$!
 t PhonesTest -Dwire.local=true mixcarver.PhonesTest > "$W/phones.txt" 2>&1 & p=$!
 t TracklistTest mixcarver.TracklistTest || bad=1
-t PluginTest -Dmixcarver.minute=20 -Dmixcarver.plugin.pause=1 mixcarver.PluginTest "$W/plugins" || bad=1
-t PluginWindow -Dmixcarver.minute=20 -Dmixcarver.plugin.pause=1 mixcarver.PluginWindow "$W/plugins/sound" "$SHOTS/plugins" || bad=1
+# these two need a web server as a stand-in, which the Java inside the app leaves out
+JAVA="$JDK/bin/java" t PluginTest -Dmixcarver.minute=20 -Dmixcarver.plugin.pause=1 mixcarver.PluginTest "$W/plugins" || bad=1
+JAVA="$JDK/bin/java" t PluginWindow -Dmixcarver.minute=20 -Dmixcarver.plugin.pause=1 mixcarver.PluginWindow "$W/plugins/sound" "$SHOTS/plugins" || bad=1
 t HandoverTest mixcarver.HandoverTest "$W/handover" || bad=1
 # needs answers from SoundCloud and YouTube, which may turn GitHub away, so it is only reported
 t FullTest -Dmixcarver.session="$W/full" mixcarver.FullTest "$SHOTS" dark || echo "FullTest did not pass"

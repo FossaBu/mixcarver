@@ -567,6 +567,7 @@ public final class App extends Ui implements StemsBar.Host {
         retryBtn = small("Try again", Glyph.REFRESH, e -> showSource(current)); browserBtn = small("Open in browser", Glyph.OPEN, e -> openLink(current)); findBtn = small("Find full song", Glyph.SEARCH, e -> { if (current != null && current.error != null && current.error.song != null) elsewhere(current.error.song); }); setupBtn = small("Download engine", Glyph.DOWN, e -> installEngine(Tools.NAMES));
         JPanel ways = new JPanel(new BorderLayout(0, 6)); ways.setOpaque(false);
         ways.add(row(findBtn, Box.createHorizontalGlue()), BorderLayout.NORTH); ways.add(row(retryBtn, browserBtn, setupBtn, Box.createHorizontalGlue()), BorderLayout.SOUTH);
+        findBtn.setToolTipText("Searches other sites for the same artist and title. Check that it is the version you want");
         top.add(ways, BorderLayout.SOUTH);
         help.add(top, BorderLayout.NORTH);
         itemCards = new JPanel(new CardLayout());
@@ -668,6 +669,7 @@ public final class App extends Ui implements StemsBar.Host {
         under.setOpaque(false);
         under.add(tools, BorderLayout.NORTH); under.add(cutNote, BorderLayout.CENTER);
         fullNote = Ui.status(" "); fullBtn = small("Find full song", Glyph.SEARCH, e -> { if (item != null) elsewhere(item); });
+        fullBtn.setToolTipText("Searches other sites for the same artist and title");
         fullRow = new JPanel(new BorderLayout(8, 0)); fullRow.setOpaque(false); fullRow.add(fullNote, BorderLayout.CENTER); fullRow.add(fullBtn, BorderLayout.EAST); fullRow.setVisible(false);
         under.add(fullRow, BorderLayout.SOUTH);
         JPanel top = new JPanel(new BorderLayout(0, 8));

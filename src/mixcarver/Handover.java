@@ -27,7 +27,7 @@ final class Handover {
             Path dir = Files.createDirectories(session.resolve("in")), t = Files.createTempFile(dir, "x", ".tmp");
             Files.write(t, Json.write(Map.of("in", l)).getBytes(StandardCharsets.UTF_8));
             f = Files.move(t, dir.resolve(t.getFileName().toString().replace(".tmp", NEW)), StandardCopyOption.ATOMIC_MOVE);
-            for (int i = 0; i < patience / 50; i++) { if (!Files.exists(f)) return true; Thread.sleep(50); }
+            for (long end = System.nanoTime() + patience * 1_000_000L; System.nanoTime() < end; ) { if (!Files.exists(f)) return true; Thread.sleep(50); }
             return !Files.deleteIfExists(f); // gone just now means that it was taken after all
         } catch (IOException | InterruptedException e) { return false; }
     }

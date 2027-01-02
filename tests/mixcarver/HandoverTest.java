@@ -58,6 +58,6 @@ public final class HandoverTest {
 
         LinksTest.ui(() -> app.frame.setVisible(false));
         check("during the tutorial it opens by itself", launch(dir, "tone.mp3") < 0);
-        try (var st = Files.list(dir.resolve("session/in"))) { check("nothing is left behind", st.findAny().isEmpty()); }
+        try (var st = Files.list(dir.resolve("session/in"))) { List<String> l = st.map(p -> p.getFileName().toString()).toList(); check("nothing is left behind: " + l, l.isEmpty()); }
     }
 }
