@@ -24,6 +24,31 @@ put() { /usr/libexec/PlistBuddy -c "Delete :$1" "$PLIST" 2>/dev/null || true; /u
 put LSMinimumSystemVersion string 14.0
 put LSApplicationCategoryType string public.app-category.music
 put NSAppSleepDisabled bool true
+# plugins open with a double-click, and audio files can be dropped on the icon
+B=/usr/libexec/PlistBuddy
+"$B" -c "Delete :CFBundleDocumentTypes" "$PLIST" 2>/dev/null || true
+put UTExportedTypeDeclarations array ""
+put UTExportedTypeDeclarations:0 dict ""
+put UTExportedTypeDeclarations:0:UTTypeIdentifier string io.github.fossabu.mixcarver.plugin
+put UTExportedTypeDeclarations:0:UTTypeDescription string "Mixcarver plugin"
+put UTExportedTypeDeclarations:0:UTTypeConformsTo array ""
+put UTExportedTypeDeclarations:0:UTTypeConformsTo:0 string public.data
+put UTExportedTypeDeclarations:0:UTTypeTagSpecification dict ""
+put UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.filename-extension array ""
+put UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.filename-extension:0 string mixplug
+put CFBundleDocumentTypes array ""
+put CFBundleDocumentTypes:0 dict ""
+put CFBundleDocumentTypes:0:CFBundleTypeName string "Mixcarver plugin"
+put CFBundleDocumentTypes:0:CFBundleTypeRole string Viewer
+put CFBundleDocumentTypes:0:LSHandlerRank string Owner
+put CFBundleDocumentTypes:0:LSItemContentTypes array ""
+put CFBundleDocumentTypes:0:LSItemContentTypes:0 string io.github.fossabu.mixcarver.plugin
+put CFBundleDocumentTypes:1 dict ""
+put CFBundleDocumentTypes:1:CFBundleTypeName string "Audio"
+put CFBundleDocumentTypes:1:CFBundleTypeRole string Viewer
+put CFBundleDocumentTypes:1:LSHandlerRank string Alternate
+put CFBundleDocumentTypes:1:LSItemContentTypes array ""
+put CFBundleDocumentTypes:1:LSItemContentTypes:0 string public.audio
 for f in Desktop Documents Downloads RemovableVolumes; do put "NS${f}FolderUsageDescription" string "Mixcarver reads the music you add from here and saves to the folder you choose."; done
 /usr/libexec/PlistBuddy -c "Delete :NSRemovableVolumesFolderUsageDescription" "$PLIST"
 put NSLocalNetworkUsageDescription string "Mixcarver looks for the phones you paired on your local network, to split songs for them."

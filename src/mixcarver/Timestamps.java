@@ -77,11 +77,22 @@ final class Timestamps {
         return at == null ? new Mark(start, defaultArtist, name) : new Mark(start, at[0], at[1]);
     }
 
-    /** "Artist - Title" -> {artist, title}, or null when there is no dash. */
+    /** "Artist - Title" -> {artist, title}, or null when there is no dash. One inside brackets is part of the title: "Title (Remix - Live)". */
     static String[] splitArtist(String s) {
         Matcher m = DASH.matcher(s);
-        if (!m.find() || m.start() == 0 || m.end() == s.length()) return null;
-        return new String[]{s.substring(0, m.start()).trim(), s.substring(m.end()).trim()};
+        boolean whole = open(s, s.length()) == 0; // a bracket that is never closed says nothing
+        while (m.find()) {
+            if (whole && open(s, m.start()) > 0) continue;
+            return m.start() == 0 || m.end() == s.length() ? null : new String[]{s.substring(0, m.start()).trim(), s.substring(m.end()).trim()};
+        }
+        return null;
+    }
+
+    /** How many brackets are open at this place. */
+    private static int open(String s, int to) {
+        int n = 0;
+        for (int i = 0; i < to; i++) { char c = s.charAt(i); if (c == '(' || c == '[') n++; else if ((c == ')' || c == ']') && n > 0) n--; }
+        return n;
     }
 
     private static final Pattern NOISE = Pattern.compile(

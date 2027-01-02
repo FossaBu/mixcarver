@@ -5,7 +5,7 @@ import java.util.*;
 
 /** Which site a link belongs to, and what the app knows about it. */
 record Site(String name, Kind kind) {
-    enum Kind { YOUTUBE, TESTED, LOCKED, OTHER }
+    enum Kind { YOUTUBE, TESTED, LOCKED, OTHER, STATION }
 
     static final Site YOUTUBE = new Site("YouTube", Kind.YOUTUBE);
 
@@ -44,16 +44,26 @@ record Site(String name, Kind kind) {
         try { h = URI.create(url).getHost(); } catch (IllegalArgumentException e) { h = null; }
         if (h == null) return new Site("That site", Kind.OTHER);
         h = h.toLowerCase(Locale.ROOT);
+        Site s = builtIn(h);
+        if (s != null) return s;
+        String station = Plugins.name(url);
+        return station != null ? new Site(station, Kind.STATION) : new Site(h.replaceFirst("^(www|m)\\.", ""), Kind.OTHER);
+    }
+
+    /** A site the app knows by itself, or null. */
+    static Site builtIn(String h) {
         if (h.startsWith("music.amazon.")) return new Site("Amazon Music", Kind.LOCKED);
         for (String p = h; ; p = p.substring(p.indexOf('.') + 1)) {
             Site s = KNOWN.get(p);
-            if (s != null) return s;
-            if (p.indexOf('.') < 0) return new Site(h.replaceFirst("^(www|m)\\.", ""), Kind.OTHER);
+            if (s != null || p.indexOf('.') < 0) return s;
         }
     }
 
+    /** Read by a plugin. */
+    boolean station() { return kind == Kind.STATION; }
+
     boolean youtube() { return kind == Kind.YOUTUBE; }
-    boolean tested() { return kind == Kind.YOUTUBE || kind == Kind.TESTED; }
+    boolean tested() { return kind == Kind.YOUTUBE || kind == Kind.TESTED || kind == Kind.STATION; }
 
     /** The link without the parts that only track who shared it. */
     static String clean(String url) {

@@ -20,6 +20,7 @@ jobs:
           open build/mac/Mixcarver.app; sleep 12
           pgrep -f Mixcarver.app/Contents/MacOS/Mixcarver
           pkill -f Mixcarver.app/Contents/MacOS/Mixcarver
+      - run: bash mac/open-test.sh
       - run: bash mac/test.sh
       - uses: actions/upload-artifact@v5
         if: always()

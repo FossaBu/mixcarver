@@ -68,6 +68,25 @@ final class Search {
         return l.size() == all(lists).size() ? "All sites" : l.size() == 1 ? l.get(0).label : l.size() + " sites";
     }
 
+    // ------------------------------------------------------------------ the whole song, if its own site only has a part of it
+
+    /** Whether its site gives out a preview or nothing, so that it may be worth looking elsewhere. */
+    static boolean partial(Item i) { return i.file == null && (i.preview || i.locked) && !i.site().station(); }
+
+    /** A search for the same song on other sites. A song is looked for on YouTube, a long mix on every site that is switched on. */
+    static Source elsewhere(Item i, String off) {
+        String title = i.title == null || i.title.isBlank() ? i.rawTitle : i.title, artist = i.artist == null || i.artist.isBlank() ? i.by() : i.artist;
+        title = title == null ? "" : title; artist = artist == null ? "" : artist;
+        String words = Timestamps.splitArtist(title) != null || title.toLowerCase(Locale.ROOT).contains(artist.toLowerCase(Locale.ROOT)) ? title : artist + " " + title;
+        List<In> in = new ArrayList<>(i.duration >= Model.LONG ? on(false, off) : List.of(In.YOUTUBE));
+        in.removeIf(x -> x.label.equals(i.site().name()) || x == In.YOUTUBE && i.site().youtube());
+        if (in.isEmpty()) in.add(i.site().youtube() ? In.SOUNDCLOUD : In.YOUTUBE);
+        Query q = new Query(false, in, words.replaceAll("[\\p{Cntrl}\"\\s]+", " ").trim());
+        Source s = new Source(q.url(), q.title());
+        s.search = true;
+        return s;
+    }
+
     // ------------------------------------------------------------------ looking
 
     /** What came back, not yet on the list. */

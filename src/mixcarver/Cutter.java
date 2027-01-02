@@ -457,7 +457,7 @@ final class Cutter extends JDialog {
     /** Goes to the time that was typed. */
     private void typed() {
         String s = time.getText().trim();
-        double t = moment(s), dotted = s.matches("\\d{1,3}[.,][0-5]\\d") ? moment(s.replaceFirst("[.,]", ":")) : Double.NaN; // there is no colon on the number pad, so 1.05 is 1:05 too
+        double t = moment(s), dotted = s.matches("\\d{1,3}[.,][0-5]\\d([.,]\\d+)?") ? moment(s.replaceFirst("[.,]", ":")) : Double.NaN; // there is no colon on the number pad, so 1.05 is 1:05 too
         boolean dot = dotted < length;
         if (dot) t = dotted;
         typed = -1;

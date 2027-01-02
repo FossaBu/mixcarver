@@ -49,6 +49,17 @@ final class Os {
         });
     }
 
+    /** A Mac tells the app that is open already which files were double-clicked, or dropped on its icon. */
+    static void files(java.util.function.Consumer<java.util.List<String>> open) {
+        if (!MAC || !Desktop.isDesktopSupported()) return;
+        Desktop d = Desktop.getDesktop();
+        if (d.isSupported(Desktop.Action.APP_OPEN_FILE)) d.setOpenFileHandler(e -> {
+            java.util.List<String> l = new ArrayList<>();
+            for (java.io.File f : e.getFiles()) l.add(f.getAbsolutePath());
+            SwingUtilities.invokeLater(() -> open.accept(l));
+        });
+    }
+
     /** Ctrl and a click is a right click on a Mac. */
     static boolean right(MouseEvent e) { return SwingUtilities.isRightMouseButton(e) || MAC && e.isControlDown() && SwingUtilities.isLeftMouseButton(e); }
     /** The key that adds single rows to a selection. */

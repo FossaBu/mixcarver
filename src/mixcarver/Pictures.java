@@ -127,10 +127,10 @@ final class Pictures {
 
     // ------------------------------------------------------------------ choosing
 
-    /** The choices for a song. page opens where it comes from, and is null for a file. */
-    JPopupMenu menu(Song s, Frame frame, Runnable page) {
+    /** The choices for a song. page opens where it comes from, and is null for a file. full looks for the whole song elsewhere, and is null if this is it. */
+    JPopupMenu menu(Song s, Frame frame, Runnable page, Runnable full) {
         JPopupMenu m = new Theme.Menu();
-        if (page != null) { m.add(Ui.menu("Open source page", page)); m.addSeparator(); }
+        if (page != null) { m.add(Ui.menu("Open source page", page)); if (full != null) m.add(Ui.menu("Find full song", full)); m.addSeparator(); }
         m.add(Ui.menu("View larger", () -> open(s, frame, null)));
         m.addSeparator();
         m.add(Ui.menu("Choose image file…", () -> choose(s, frame)));

@@ -152,6 +152,7 @@ final class YouTube {
     /** Lists what is behind a link. Fast: details of each video are only fetched when needed. */
     static void load(Source s) throws IOException, InterruptedException {
         if (s.search) { Search.run(s); return; }
+        if (s.site().station()) { Plugins.load(s); return; }
         if (!s.site().youtube()) { other(s); return; }
         if (s.list == null && s.playlist) s.list = param(URI.create(s.url), "list"); // one from the recent links
         s.playlist = s.list != null;
@@ -179,8 +180,8 @@ final class YouTube {
         Item one = s.items.get(0);
         if (s.items.size() == 1 && one.locked) { // ask again for the reason: copy protection, or only refused for now
             s.items = null;
-            try { json(List.of("-J", "--no-playlist", "--", one.link()), () -> false); } catch (IOException e) { throw Trouble.of(site, null, e.getMessage()); }
-            throw Trouble.lockedSong(site);
+            try { json(List.of("-J", "--no-playlist", "--", one.link()), () -> false); } catch (IOException e) { Trouble t = Trouble.of(site, null, e.getMessage()); if (t.title.equals("Locked song")) t.song = one; throw t; }
+            Trouble t = Trouble.lockedSong(site); t.song = one; throw t;
         }
     }
 
@@ -188,6 +189,7 @@ final class YouTube {
     static void names(Source s, Consumer<Item> each, BooleanSupplier cancel) throws InterruptedException {
         List<Item> all = s.items;
         if (all == null || s.site().youtube() || all.stream().allMatch(i -> i.detailed)) return;
+        if (s.site().station()) { Plugins.names(all, each, cancel); return; }
         List<String> cmd;
         try { cmd = base(); } catch (IOException e) { return; }
         cmd.addAll(polite());
@@ -303,6 +305,7 @@ final class YouTube {
         if (it.detailed) return;
         synchronized (it) {
             if (it.detailed) return;
+            if (it.site().station()) { Plugins.details(it, cancel); return; }
             List<String> args = new ArrayList<>(about(it));
             args.addAll(List.of("-J", "--no-playlist", "--ignore-no-formats-error", "--", it.link()));
             String said = raw(args, cancel);
@@ -411,6 +414,7 @@ final class YouTube {
     /** Downloads the best audio stream into dir and returns the file. */
     static Path download(Item it, Path dir, boolean m4a, BiConsumer<String, Double> status, BooleanSupplier stop) throws IOException, InterruptedException {
         Site site = it.site();
+        if (site.station()) return Plugins.download(it, dir, status, stop);
         if (it.preview && !it.previewOk) throw Trouble.preview(site);
         List<String> cmd = base();
         cmd.addAll(about(it));

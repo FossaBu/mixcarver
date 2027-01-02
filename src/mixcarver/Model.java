@@ -62,6 +62,7 @@ final class Model {
         volatile long answered;
         String artist = "", title = "", album = "", year = "";
         String license = "";      // of a link: what its page says about using it
+        String notes = "";        // what a station wrote about an episode
         boolean edited;           // user changed something, so never skip it as "already saved"
         Boolean cutChoice;        // null = decide automatically
         volatile byte[] thumb, art;  // the site's picture, small and large, once loaded
@@ -106,7 +107,7 @@ final class Model {
         /** Songs often have chapters like "Chorus", so only long ones are cut without being asked. */
         boolean cut() {
             if (marks().isEmpty()) return false;
-            return cutChoice != null ? cutChoice : marks().size() >= 2 && duration >= LONG && !use.equals(Tracklist.MIXCLOUD);
+            return cutChoice != null ? cutChoice : marks().size() >= 2 && duration >= LONG;
         }
 
         /** Keeps the stems choice when this turns out to be a mix, or changes between being cut and being saved whole. */
@@ -126,6 +127,7 @@ final class Model {
     static final class Mark {
         double start;
         String artist, title;
+        String label = "";         // the record label, if a station named it
         boolean on = true;
         double fadeIn, fadeOut;    // seconds, 0 for none
         double[] own;              // its own two fades, to go back to, while all tracks share the same ones. Otherwise null
