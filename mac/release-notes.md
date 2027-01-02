@@ -1,6 +1,28 @@
 **This is an experimental version for Macs with an Apple chip (M1 or newer) and macOS 14 or newer.** It has passed automatic tests on GitHub's virtual Macs, but hasn't been tried by a person on a real one yet. For Windows, use the release marked *Latest*.
 
-It does what Mixcarver 2.7.0 for Windows does: save songs and playlists from links, cut long mixes into tracks, and split songs into stems.
+It does what Mixcarver 2.8.0 for Windows does: save songs and playlists from links, cut long mixes into tracks, and split songs into stems.
+
+### New since 2.7.0 beta 1
+
+**Plugins and stations**
+- A plugin adds a radio station or another site with a single file. Double-click a `.mixplug` file, drop it on the window, or press **Plugins** at the top right. Mixcarver lists the sites it wants to reach and asks before adding it. A plugin can't reach other sites, see your files or run programs
+- **Stations**, under the link box, lists the shows of all your stations together. Open one to get its past episodes
+- If the station publishes a setlist, the episode can be cut at it. Record labels go into the tags
+- Install as many as you like. If one station is slow or down, the others carry on
+- No plugins come with the app. [Making a plugin](https://github.com/FossaBu/mixcarver/blob/main/PLUGINS.md) explains how to write one
+
+**Find full song**
+- Some SoundCloud songs are only a 30-second preview, or locked. **Find full song** searches for the same artist and title on another site. It is next to the song's details, and in the right-click menu
+
+**Cutting mixes**
+- Mixcloud mixes are now cut at the track times on their page by default, with a note to check them. If most of the songs are unknown, **Cut into tracks** stays off
+- HearThis.at track times are read too
+- If a page lists the songs without times, the mix starts with evenly spaced cuts for you to move. The app asks before it saves a mix at guessed cuts
+
+**Fixed**
+- The tutorial could get stuck at *Save and split* if you double-clicked **Add to list when done** in the step before
+- Times typed with dots only, such as `1.05.25`, work in *Listen and cut*
+- Titles with a dash inside brackets are no longer split in the wrong place
 
 ### New since 2.6.0 beta 1
 

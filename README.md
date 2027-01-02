@@ -60,6 +60,11 @@ Line up as many songs, mixes and stem splits as you want, each with its own sett
 
 ![The queue window open over the app, with finished and waiting songs](docs/queue.png)
 
+### Add radio stations
+A plugin is a single file that adds one more site, such as a station with past shows. All your stations share one list, and their shows can be cut at the station's own setlist. No plugins come with the app, but [making one](PLUGINS.md) takes a little JavaScript.
+
+![The Stations window with the shows of two made-up stations, and an episode cut at its setlist](docs/stations.png)
+
 ### Easy troubleshooting
 If a link won't load, select it to see the reason and what to try next.
 
