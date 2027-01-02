@@ -56,10 +56,15 @@ put NSRemovableVolumesUsageDescription string "Mixcarver reads the music you add
 
 # "-" is a signature without a name, which an Apple chip insists on. With a paid Apple developer account: SIGN="Developer ID Application: ..."
 codesign --force --deep --sign "${SIGN:--}" "$APP"
-codesign --verify --deep --strict "$APP"
+codesign --verify --deep --strict "$APP" || { echo "The signature is not valid."; exit 1; }
 
 cp -R "$APP" "$OUT/dmg/"; ln -s /Applications "$OUT/dmg/Applications"
 DMG="release/Mixcarver-$VERSION-mac.dmg"
 rm -f "$DMG"
-hdiutil create -quiet -volname Mixcarver -srcfolder "$OUT/dmg" -format UDZO "$DMG"
+# now and then the system is still busy with the new files, which passes
+for i in 1 2 3 4 5; do
+  hdiutil create -volname Mixcarver -srcfolder "$OUT/dmg" -ov -format UDZO "$DMG" && break
+  [ $i = 5 ] && { echo "The .dmg could not be made."; exit 1; }
+  echo "Trying again in 10 seconds"; sleep 10
+done
 echo "Built: $DMG"
